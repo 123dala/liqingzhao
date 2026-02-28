@@ -1,0 +1,53 @@
+name: Build macOS App
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch: # 允许在 GitHub 网页上手动触发
+
+jobs:
+  build:
+    runs-on: macos-latest # 使用最新的 macOS 运行环境
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.13' # 与您的开发环境保持一致
+
+    # 由于 Mac 环境的录音等底层依赖，可能会需要安装一些系统库（比如 portaudio）
+    - name: Install system dependencies (macOS)
+      run: |
+        brew install portaudio
+
+    - name: Install Python dependencies
+      run: |
+        python -m pip install --upgrade pip
+        # 安装您项目所需的依赖
+        pip install requests PySide6 pygame torchaudio funasr torch openai SpeechRecognition pydantic
+        # 如果有 requirements.txt，可以直接用: pip install -r requirements.txt
+
+    - name: Build with PyInstaller
+      run: |
+        pip install pyinstaller
+        # 执行 Mac 专用的打包命令 (注意路径分隔符从 ; 变成了 :)
+        pyinstaller main.py --noconfirm --onedir --windowed --collect-all funasr --collect-all modelscope --add-data "avatars:avatars" --add-data "display_config.json:." --add-data "model:model"
+        
+        # Mac 打包出的 .app 会在 dist/main.app 目录下
+        # 有时候 Mac 打包，PyInstaller 会输出在 dist/main 下的 main.app，视具体版本而定。
+        
+    - name: Zip the macOS App
+      run: |
+        cd dist
+        # 将生成的 app 压缩成 zip 文件
+        zip -r macOS_PetApp.zip *
+
+    - name: Upload Artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: macOS-App
+        path: dist/macOS_PetApp.zip

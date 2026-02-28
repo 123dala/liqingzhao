@@ -1,0 +1,11 @@
+PySide6>=6.5.0
+requests>=2.31.0
+pygame
+pyaudio
+SpeechRecognition
+opencv-python
+numpy
+openai
+funasr
+torch
+torchaudio
