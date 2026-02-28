@@ -23,7 +23,7 @@ share/python-wheels/
 .installed.cfg
 *.egg
 MANIFEST
-*.spec
+# *.spec
 
 # PyInstaller Specific
 warn-main.txt
