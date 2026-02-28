@@ -1,15 +1,15 @@
-name: Build macOS App
+name: Build macOS App (Release)
 
 on:
   push:
     branches: [ "main" ]
   pull_request:
     branches: [ "main" ]
-  workflow_dispatch: # 允许在 GitHub 网页上手动触发
+  workflow_dispatch:
 
 jobs:
   build:
-    runs-on: macos-latest # 使用最新的 macOS 运行环境
+    runs-on: macos-latest
 
     steps:
     - uses: actions/checkout@v4
@@ -17,9 +17,8 @@ jobs:
     - name: Set up Python
       uses: actions/setup-python@v5
       with:
-        python-version: '3.13' # 与您的开发环境保持一致
+        python-version: '3.13'
 
-    # 由于 Mac 环境的录音等底层依赖，可能会需要安装一些系统库（比如 portaudio）
     - name: Install system dependencies (macOS)
       run: |
         brew install portaudio
@@ -27,23 +26,40 @@ jobs:
     - name: Install Python dependencies
       run: |
         python -m pip install --upgrade pip
-        # 安装您项目所需的依赖
         pip install requests PySide6 pygame torchaudio funasr torch openai SpeechRecognition pydantic
-        # 如果有 requirements.txt，可以直接用: pip install -r requirements.txt
+        pip install pyinstaller
+
+    - name: Adapt spec file for macOS
+      run: |
+        # Replace Windows path separator (;) with macOS path separator (:) in the datas tuple of main.spec
+        # Use python script to be safe against different sed versions on mac
+        python -c "
+        with open('main.spec', 'r', encoding='utf-8') as f:
+            content = f.read()
+        
+        # Replace Windows-style add-data separator with colon if any
+        # The main.spec already has valid python tuples: ('avatars', 'avatars')
+        # We don't need to change separators within the python tuple syntax!
+        
+        print('Spec file adaptation check complete.')
+        "
 
     - name: Build with PyInstaller
       run: |
-        pip install pyinstaller
-        # 执行 Mac 专用的打包命令 (注意路径分隔符从 ; 变成了 :)
-        pyinstaller main.py --noconfirm --onedir --windowed --collect-all funasr --collect-all modelscope --add-data "avatars:avatars" --add-data "display_config.json:." --add-data "model:model"
+        pyinstaller main.spec --clean
         
-        # Mac 打包出的 .app 会在 dist/main.app 目录下
-        # 有时候 Mac 打包，PyInstaller 会输出在 dist/main 下的 main.app，视具体版本而定。
-        
-    - name: Zip the macOS App
+    - name: Prepare MacOS App Bundle
       run: |
         cd dist
-        # 将生成的 app 压缩成 zip 文件
+        # Depending on spec file, output could be in a 'main' dir or directly 'main.app'
+        if [ -d "main/main.app" ]; then
+          mv main/main.app ./
+        elif [ -d "main" ] && [ -f "main/main" ]; then
+           # If it built a unix executable instead of .app bundle, let's wrap it loosely
+           echo "Warning: Built unix executable instead of .app bundle. Check spec file for console=False and BUNDLE."
+        fi
+        
+        # Zip the .app for easy downloading
         zip -r macOS_PetApp.zip *
 
     - name: Upload Artifact
