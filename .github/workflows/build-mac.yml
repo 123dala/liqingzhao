@@ -34,13 +34,17 @@ jobs:
         # Replace Windows path separator (;) with macOS path separator (:) in the datas tuple of main.spec
         # Use python script to be safe against different sed versions on mac
         python -c "
+        import re
         with open('main.spec', 'r', encoding='utf-8') as f:
             content = f.read()
         
-        # Replace Windows-style add-data separator with colon if any
-        # The main.spec already has valid python tuples: ('avatars', 'avatars')
-        # We don't need to change separators within the python tuple syntax!
+        # macOS with python 3.13 often faces missing _struct during pyinstaller runtime
+        if 'hiddenimports=hiddenimports' in content:
+            content = content.replace('hiddenimports=hiddenimports', 'hiddenimports=hiddenimports + [\'struct\', \'_struct\', \'math\']')
         
+        with open('main.spec', 'w', encoding='utf-8') as f:
+            f.write(content)
+            
         print('Spec file adaptation check complete.')
         "
 
