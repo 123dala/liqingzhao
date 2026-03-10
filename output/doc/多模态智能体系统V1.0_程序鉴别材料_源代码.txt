@@ -1,0 +1,3000 @@
+"""
+澶фā鍨?API 灏佽绫?
+澶勭悊涓庤眴鍖?Doubao 鐨勬枃鏈拰鍥剧墖缃戠粶璇锋眰
+鏀寔澶氱嚎绋嬮潪闃诲璋冪敤
+鍏煎 OpenAI 鏍煎紡锛堣眴鍖呫€佹櫤璋辩瓑锛?
+"""
+import json
+import requests
+from typing import Optional, Callable, Dict, Any
+from PySide6.QtCore import QThread, Signal, QObject
+import base64
+import config
+class ModelAPIWorker(QThread):
+    """API 璇锋眰宸ヤ綔绾跨▼"""
+    # 淇″彿锛氳姹傚畬鎴愭椂鍙戦€佺粨鏋?
+    finished = Signal(dict)
+    # 淇″彿锛氳姹傚嚭閿欐椂鍙戦€侀敊璇俊鎭?
+    error = Signal(str)
+    def __init__(self, api_key: str, base_url: str, model_name: str, 
+                 messages: list, images: Optional[list] = None,
+                 web_search: bool = False):
+        super().__init__()
+        self.api_key = api_key
+        self.base_url = base_url
+        self.model_name = model_name
+        self.messages = messages
+        self.images = images or []
+        self.web_search = web_search
+    def run(self):
+        """鍦ㄧ嚎绋嬩腑鎵ц API 璇锋眰"""
+        try:
+            headers = {
+                "Authorization": f"Bearer {self.api_key}",
+                "Content-Type": "application/json"
+            }
+            # ===== 鍥炬枃鍙岄€氶亾鏅鸿兘璺敱閫昏緫 =====
+            if self.images:
+                # 閫氶亾 B: 鍖呭惈鍥剧墖锛屽潎璧?Responses API 
+                endpoint_url = self.base_url
+                target_model = getattr(config, "VISION_MODEL_NAME", self.model_name)
+                chat_messages = []
+                for idx, msg in enumerate(self.messages):
+                    # 鍙湁鏈€鍚庝竴鏉＄敤鎴锋秷鎭墠闄勫姞鏈涓婁紶鐨勫浘鐗?
+                    if idx == len(self.messages) - 1 and msg["role"] == "user":
+                        content_list = []
+                        # 杞崲骞舵坊鍔犲浘鐗?
+                        for img_path in self.images:
+                            try:
+                                if img_path.startswith("http://") or img_path.startswith("https://"):
+                                    content_list.append({"type": "input_image", "image_url": img_path})
+                                else:
+                                    with open(img_path, "rb") as img_file:
+                                        img_base64 = base64.b64encode(img_file.read()).decode('utf-8')
+                                        ext = img_path.split('.')[-1].lower()
+                                        mime = "image/png" if ext == 'png' else ("image/jpeg" if ext in ['jpg', 'jpeg'] else f"image/{ext}")
+                                        content_list.append({"type": "input_image", "image_url": f"data:{mime};base64,{img_base64}"})
+                            except Exception as e:
+                                print(f"璇诲彇鍥剧墖澶辫触: {e}")
+                        # 鍐嶆坊鍔犲師鏂囨湰 (API寮哄埗瑕佹眰鍥炬枃妯″瀷蹇呴』鏈夋枃鏈?
+                        text_content = msg.get("content", "")
+                        if isinstance(text_content, list):
+                            for item in text_content:
+                                if isinstance(item, dict) and item.get("type") in ["text", "input_text"]:
+                                    content_list.append({"type": "input_text", "text": item.get("text", "")})
+                                elif isinstance(item, str):
+                                    content_list.append({"type": "input_text", "text": item})
+                            if not any(item.get("type") == "input_text" for item in content_list):
+                                content_list.append({"type": "input_text", "text": "璇峰垎鏋愬浘鐗?})
+                        else:
+                            text_str = str(text_content).strip()
+                            if not text_str:
+                                text_str = "璇峰垎鏋愬浘鐗?
+                            content_list.append({"type": "input_text", "text": text_str})
+                        chat_messages.append({"role": msg["role"], "content": content_list})
+                    else:
+                        # 鍘嗗彶娑堟伅锛氬鏋滃師鏈槸鍒楄〃锛屽皢鍏惰浆鎹负绗﹀悎 input_text 鐨勬牸寮?
+                        # 濡傛灉鍘熸湰鏄瓧绗︿覆锛岀洿鎺ュ寘瑁呬负 input_text
+                        content_val = msg.get("content", "")
+                        fmt_content = []
+                        if isinstance(content_val, list):
+                            for item in content_val:
+                                if isinstance(item, dict) and item.get("type") in ["text", "input_text"]:
+                                    fmt_content.append({"type": "input_text", "text": item.get("text", "")})
+                                # omit old historical images for simplicity, or handle them if needed
+                        else:
+                            text_str = str(content_val).strip()
+                            if not text_str:
+                                text_str = "[鍥剧墖]"
+                            fmt_content = [{"type": "input_text", "text": text_str}]
+                        if not fmt_content:
+                            fmt_content = [{"type": "input_text", "text": "[鍥剧墖]"}]
+                        chat_messages.append({"role": msg["role"], "content": fmt_content})
+                payload = {
+                    "model": target_model,
+                    "input": chat_messages
+                    # 瑙嗚鍔熻兘涓嶄紶 tools
+                }
+            else:
+                # 閫氶亾 A: 绾枃鏈紝璧?Responses API + 鎼滅储鎻掍欢鍩虹妯″瀷
+                endpoint_url = self.base_url
+                target_model = self.model_name
+                formatted_messages = []
+                for msg in self.messages:
+                    fmt_msg = {"role": msg["role"]}
+                    content = msg.get("content", "")
+                    if not str(content).strip():
+                        content = "[鍥剧墖]"
+                    if isinstance(content, str):
+                        fmt_msg["content"] = [{"type": "input_text", "text": content}]
+                    elif isinstance(content, list):
+                        fmt_content = []
+                        for item in content:
+                            if isinstance(item, dict):
+                                if item.get("type") in ["text", "input_text"]:
+                                    text_val = item.get("text", "")
+                                    if not text_val.strip():
+                                        text_val = "[鍥剧墖]"
+                                    fmt_content.append({"type": "input_text", "text": text_val})
+                                else:
+                                    fmt_content.append(item)
+                        fmt_msg["content"] = fmt_content
+                    else:
+                        fmt_msg["content"] = [{"type": "input_text", "text": str(content)}]
+                    formatted_messages.append(fmt_msg)
+                payload = {
+                    "model": target_model,
+                    "input": formatted_messages,
+                }
+                if self.web_search:
+                    payload["tools"] = [{"type": "web_search"}]
+            # 鍙戦€佽姹傦紙澧炲姞閲嶈瘯鏈哄埗锛岃В鍐冲伓鍙戠殑 SSLEOFError/缃戠粶涓柇闂锛?
+            import time
+            max_retries = 3
+            response = None
+            last_error = None
+            for attempt in range(max_retries):
+                try:
+                    response = requests.post(
+                        endpoint_url,
+                        headers=headers,
+                        json=payload,
+                        timeout=30
+                    )
+                    break  # 璇锋眰鎴愬姛锛岃烦鍑哄惊鐜?
+                except requests.exceptions.RequestException as e:
+                    last_error = e
+                    print(f"[API] 璇锋眰鍙戠敓寮傚父 (灏濊瘯 {attempt + 1}/{max_retries}): {e}")
+                    if attempt < max_retries - 1:
+                        time.sleep(1)  # 绛夊緟 1 绉掑悗閲嶈瘯
+                    else:
+                        raise e  # 鏈€鍚庝竴娆′粛鐒跺け璐ワ紝鍒欐姏鍑哄紓甯?
+            if response and response.status_code == 200:
+                result = response.json()
+                self.finished.emit(result)
+            elif response:
+                error_msg = f"API 璇锋眰澶辫触: {response.status_code} - {response.text}"
+                self.error.emit(error_msg)
+        except Exception as e:
+            self.error.emit(f"璇锋眰寮傚父: {str(e)}")
+class ModelAPI(QObject):
+    """澶фā鍨?API 灏佽绫伙紝鎻愪緵闈為樆濉炶皟鐢ㄦ帴鍙?""
+    def __init__(self, api_key: str, base_url: str, model_name: str):
+        super().__init__()
+        self.api_key = api_key
+        self.base_url = base_url
+        self.model_name = model_name
+        self.workers = set()  # 浣跨敤闆嗗悎绠＄悊鎵€鏈夋椿璺冪殑 worker
+    def chat(self, messages: list, images: Optional[list] = None,
+             on_success: Optional[Callable[[dict], None]] = None,
+             on_error: Optional[Callable[[str], None]] = None,
+             web_search: bool = False):
+        """
+        鍙戦€佽亰澶╄姹傦紙闈為樆濉烇級
+        Args:
+            messages: 娑堟伅鍒楄〃锛屾牸寮忎负 [{"role": "user", "content": "..."}, ...]
+            images: 鍥剧墖璺緞鍒楄〃锛堝彲閫夛級
+            on_success: 鎴愬姛鍥炶皟鍑芥暟锛屾帴鏀跺搷搴旂粨鏋?
+            on_error: 閿欒鍥炶皟鍑芥暟锛屾帴鏀堕敊璇俊鎭?
+            web_search: 鏄惁鍚敤鑱旂綉鎼滅储
+        """
+        # 鍒涘缓鏂扮殑宸ヤ綔绾跨▼
+        worker = ModelAPIWorker(
+            self.api_key,
+            self.base_url,
+            self.model_name,
+            messages,
+            images,
+            web_search=web_search
+        )
+        # 灏?worker 鍔犲叆闆嗗悎
+        self.workers.add(worker)
+        # 瀹氫箟娓呯悊鍑芥暟锛堥棴鍖咃級
+        def cleanup():
+            if worker in self.workers:
+                self.workers.remove(worker)
+            worker.deleteLater()
+        # 杩炴帴淇″彿
+        if on_success:
+            worker.finished.connect(on_success)
+        if on_error:
+            worker.error.connect(on_error)
+        # 鏃犺鎴愬姛鎴栧け璐ワ紝閮借娓呯悊 worker
+        worker.finished.connect(cleanup)
+        worker.error.connect(lambda _: cleanup())
+        # 鍚姩绾跨▼
+        worker.start()
+    def get_response_text(self, response: dict) -> str:
+        """
+        浠?API 鍝嶅簲涓彁鍙栨枃鏈唴瀹癸紙閽堝 Responses API 鐨勬牸寮忥級
+        """
+        try:
+            # 鍏煎鏅€?Chat Completions API 鐨勮繑鍥炵粨鏋?
+            if "choices" in response and len(response["choices"]) > 0:
+                final_msg = response["choices"][0].get("message", {})
+                return final_msg.get("content", "鏃犳硶瑙ｆ瀽鍝嶅簲鍐呭(鏈壘鍒板唴瀹?")
+            if "output" not in response or not response["output"]:
+                return "鏃犳硶瑙ｆ瀽鍝嶅簲鍐呭"
+            # Responses API 鐨?output 鏄竴涓垪琛紝鍙兘鍖呭惈 reasoning 鍜?message
+            # 鎵惧埌 type 涓?'message' 鐨勮緭鍑洪」
+            message_outputs = [out for out in response["output"] if out.get("type") == "message"]
+            if not message_outputs:
+                return "鏃犳硶瑙ｆ瀽鍝嶅簲鍐呭(鏈壘鍒癿essage)"
+            # 鑾峰彇鏈€鍚庝竴鏉℃秷鎭紙閫氬父鏄渶缁堝洖澶嶏級
+            final_message = message_outputs[-1]
+            content = final_message.get("content", [])
+            # content 涔熸槸涓€涓垪琛紝鎵惧埌 type 涓?'output_text' 鐨勫唴瀹?
+            text_parts = []
+            for item in content:
+                if isinstance(item, dict) and item.get("type") == "output_text":
+                    text_parts.append(item.get("text", ""))
+            if text_parts:
+                return " ".join(text_parts)
+            return "鏃犳硶瑙ｆ瀽鍝嶅簲鍐呭(鏈壘鍒皁utput_text)"
+        except Exception as e:
+            return f"瑙ｆ瀽鍝嶅簲鏃跺嚭閿? {str(e)}"
+import os
+import json
+import base64
+import requests
+import uuid
+import tempfile
+import pyaudio
+import multiprocessing
+from PySide6.QtCore import QObject, Signal, QTimer
+import config
+def _speak_process(text: str, speaker: str = ""):
+    """
+    鐙珛杩涚▼杩愯鐨?TTS 鍑芥暟銆?
+    璋冪敤鐏北寮曟搸 TTS 鏈嶅姟锛屾祦寮忔帴鏀?JSON 骞跺皢 PCM 娴佺洿鎺ユ墦鍏ユ壃澹板櫒杩涜绉掓挱銆?
+    """
+    if not speaker:
+        speaker = config.VOLC_TTS_SPEAKER
+    p = None
+    stream = None
+    try:
+        headers = {
+            "X-Api-App-Id": config.VOLC_TTS_APPID,
+            "X-Api-Access-Key": config.VOLC_TTS_ACCESS_TOKEN,
+            "X-Api-Resource-Id": config.VOLC_TTS_CLUSTER,
+            "X-Api-Request-Id": str(uuid.uuid4()),
+            "Authorization": f"Bearer {config.VOLC_TTS_SECRET_KEY}"
+        }
+        payload = {
+            "user": {
+                "uid": "liqingzhao_pet_user"
+            },
+            "req_params": {
+                "text": text,
+                "speaker": speaker,
+                "audio_params": {
+                    "format": "pcm",  # 浣跨敤 PCM 鏍煎紡鍙互鐪熸鐨勨€滀竴杈逛笅杞戒竴杈规挱鏀锯€?
+                    "sample_rate": 24000,
+                    "emotion": "storytelling"
+                }
+            }
+        }
+        # 寤虹珛 PyAudio 娴佸獟浣撹緭鍑哄紩鎿?
+        # 24000 Hz, 16-bit PCM, 鍗曞０閬?
+        p = pyaudio.PyAudio()
+        stream = p.open(format=pyaudio.paInt16,
+                        channels=1,
+                        rate=24000,
+                        output=True)
+        response = requests.post(config.VOLC_TTS_URL, headers=headers, json=payload, stream=True)
+        if response.status_code == 200:
+            for line in response.iter_lines():
+                if line:
+                    try:
+                        chunk = json.loads(line)
+                        if chunk.get("code") == 0 and chunk.get("data"):
+                            audio_bytes = base64.b64decode(chunk["data"])
+                            # 鐩存帴鍐欏叆闊抽璁惧杩涜鍙戝０锛屾病鏈変换浣曠鐩?IO 鍜?MP3 瑙ｇ爜寤惰繜
+                            stream.write(audio_bytes)
+                    except json.JSONDecodeError:
+                        pass
+        else:
+            print(f"TTS API Error: {response.status_code} - {response.text}")
+    except Exception as e:
+        print(f"TTS Process Error: {e}")
+    finally:
+        # 瀹夊叏閿€姣侀煶棰戞祦
+        if stream is not None:
+            try:
+                stream.stop_stream()
+                stream.close()
+            except Exception:
+                pass
+        if p is not None:
+            try:
+                p.terminate()
+            except Exception:
+                pass
+class AudioPlayer(QObject):
+    """
+    Manager class to handle queuing and dispatching audio playback
+    """
+    playback_started = Signal()
+    playback_finished = Signal()
+    def __init__(self):
+        super().__init__()
+        self.workers: set[multiprocessing.Process] = set()
+        self.playing_text: str | None = None
+        self._check_timer = QTimer(self)
+        self._check_timer.timeout.connect(self._check_playback_status)
+        self._check_timer.setInterval(200)
+    def _check_playback_status(self):
+        # We periodically clear dead processes
+        alive = {p for p in self.workers if p.is_alive()}
+        was_playing = bool(self.workers)
+        self.workers = alive
+        if was_playing and not self.workers:
+            # All workers finished
+            self.playback_finished.emit()
+            self._check_timer.stop()
+    def stop(self):
+        """鍋滄鎵€鏈夋鍦ㄦ挱鏀剧殑璇煶杩涚▼"""
+        for p in self.workers:
+            if p.is_alive():
+                p.terminate()
+        was_playing = bool(self.workers)
+        self.workers.clear()
+        self.playing_text = None
+        if was_playing:
+            self.playback_finished.emit()
+            self._check_timer.stop()
+    def toggle_play(self, text: str):
+        """濡傛灉褰撳墠姝ｅ湪鎾斁璇ユ枃鏈紝鍒欏仠姝紱鍚﹀垯閲嶆柊鎾斁鏂扮殑鏂囨湰"""
+        if not text or not text.strip():
+            return
+        self.workers = {p for p in self.workers if p.is_alive()}
+        # 濡傛灉鏈夋鍦ㄦ挱鏀剧殑杩涚▼锛屼笖鏂囨湰鍜屽綋鍓嶇偣鍑荤殑涓€鏍凤紝璇存槑鐢ㄦ埛鎯冲仠姝?
+        if self.workers and self.playing_text == text:
+            self.stop()
+            return
+        # 鍚﹀垯锛屽仠姝㈠叾浠栧０闊筹紝寮€濮嬫挱鏀惧綋鍓嶇殑鏂板０闊?
+        self.stop()
+        self.playing_text = text
+        p = multiprocessing.Process(target=_speak_process, args=(text, config.VOLC_TTS_SPEAKER))
+        p.daemon = True
+        p.start()
+        self.workers.add(p)
+        self.playback_started.emit()
+        self._check_timer.start()
+import os
+import time
+import re
+import urllib.request
+import zipfile
+import speech_recognition as sr
+from PySide6.QtCore import QThread, Signal
+import multiprocessing as mp
+# Fix for funasr failing to load BPE models from paths with Chinese characters
+os.environ["MODELSCOPE_CACHE"] = r"C:\modelscope_cache"
+def _asr_worker_process(cmd_q: mp.Queue, res_q: mp.Queue):
+    """
+    Sub-process that actually loads the heavy SenseVoice PyTorch model.
+    This runs in a completely separate Python process, so importing PyTorch
+    won't freeze the PySide6 main UI thread's GUI event loop!
+    """
+    import os
+    import sys
+    from utils import setup_dummy_stdout_stderr
+    setup_dummy_stdout_stderr()
+    os.environ["MODELSCOPE_CACHE"] = r"C:\modelscope_cache"
+    try:
+        from funasr import AutoModel
+        # 浼樺厛浣跨敤鏈湴宸蹭笅杞界殑妯″瀷璺緞
+        local_model_path = r"C:\modelscope_cache\models\iic\SenseVoiceSmall"
+        if os.path.exists(local_model_path):
+            model_id = local_model_path
+        else:
+            model_id = "iic/SenseVoiceSmall"
+        model = AutoModel(model=model_id, trust_remote_code=True, disable_update=True)
+        res_q.put({"type": "status", "msg": "ready"})
+    except Exception as e:
+        res_q.put({"type": "error", "msg": f"妯″瀷鍔犺浇澶辫触: {e}"})
+        return
+    while True:
+        try:
+            req = cmd_q.get()
+            if req is None or req.get("action") == "exit":
+                break
+            if req.get("action") == "generate":
+                wav_data = req.get("wav_data")
+                req_id = req.get("req_id")
+                try:
+                    res = model.generate(input=wav_data, language="zh", use_itn=True)
+                    text = ""
+                    emotion = "NEUTRAL"
+                    if res and isinstance(res, list) and len(res) > 0:
+                        raw_text = res[0].get("text", "")
+                        # 灏濊瘯浠庡師濮嬬粨鏋?渚嬪 "<|zh|><|SAD|><|Speech|>鎴戜粖澶╃湡鐨勫緢闅惧彈")涓彁鍙栨儏鎰熸爣绛?
+                        # 鍘熺敓鏀寔鐨勫吀鍨嬫儏缁寘鎷? HAPPY, SAD, ANGRY, NEUTRAL
+                        emo_match = re.search(r'<\|(HAPPY|SAD|ANGRY|NEUTRAL)\|>', raw_text, re.IGNORECASE)
+                        if emo_match:
+                            emotion = emo_match.group(1).upper()
+                        # 鍘婚櫎璇稿 <|zh|><|NEUTRAL|><|Speech|> 绛夋爣绛句互鑾峰緱绾噣鏂囨湰
+                        text = re.sub(r'<\|.*?\|>', '', raw_text).strip()
+                    # 杩囨护鎺夌函鏍囩偣绗﹀彿
+                    if not text or not re.sub(r'[銆傦紝锛侊紵.,!?~銆?]', '', text):
+                        text = ""
+                    res_q.put({"type": "result", "req_id": req_id, "text": text, "emotion": emotion})
+                except Exception as e:
+                    res_q.put({"type": "error", "req_id": req_id, "msg": str(e)})
+        except Exception as e:
+            res_q.put({"type": "error", "msg": f"Worker Exception: {e}"})
+class ASRManager:
+    """Manages a singleton ASR multiprocessing worker to prevent UI freezing."""
+    _instance = None
+    @classmethod
+    def get_instance(cls):
+        if cls._instance is None:
+            cls._instance = cls()
+        return cls._instance
+    def __init__(self):
+        self.cmd_q = mp.Queue()
+        self.res_q = mp.Queue()
+        self.process = mp.Process(target=_asr_worker_process, args=(self.cmd_q, self.res_q), daemon=True)
+        self.process.start()
+        self.is_ready = False
+        self.last_error = None
+        self._req_counter = 0
+    def check_status(self):
+        """Non-blocking drain of status messages."""
+        while not self.res_q.empty():
+            try:
+                msg = self.res_q.get_nowait()
+                if msg.get("type") == "status" and msg.get("msg") == "ready":
+                    self.is_ready = True
+                elif msg.get("type") == "error":
+                    if not msg.get("req_id"):
+                        self.last_error = msg.get("msg")
+                # Put results back if we drained them accidentally?
+                # Actually, wait, get_nowait can consume a text result!
+                # Since QThread calls check_status while waiting, this is dangerous.
+                # Refactored below: check_status will just rely on the generate() call 
+                # or we just peek carefully.
+            except Exception:
+                pass
+    def wait_until_ready(self, timeout=15):
+        # We don't pull from the queue constantly to avoid swallowing text results.
+        # But during startup, there are no text results.
+        start = time.time()
+        while time.time() - start < timeout:
+            if self.is_ready:
+                return True
+            if self.last_error:
+                raise RuntimeError(self.last_error)
+            try:
+                msg = self.res_q.get(timeout=0.1)
+                if msg.get("type") == "status" and msg.get("msg") == "ready":
+                    self.is_ready = True
+                    return True
+                elif msg.get("type") == "error":
+                    self.last_error = msg.get("msg")
+                    raise RuntimeError(self.last_error)
+            except mp.queues.Empty:
+                continue
+        return False
+    def generate(self, wav_data, timeout=10):
+        # ensure ready
+        if not self.is_ready:
+            self.wait_until_ready()
+        if self.last_error:
+            raise RuntimeError(self.last_error)
+        self._req_counter += 1
+        req_id = self._req_counter
+        self.cmd_q.put({"action": "generate", "wav_data": wav_data, "req_id": req_id})
+        # Blocking wait for result
+        start = time.time()
+        while time.time() - start < timeout:
+            try:
+                msg = self.res_q.get(timeout=0.5)
+                if msg.get("type") == "result" and msg.get("req_id") == req_id:
+                    return msg.get("text", ""), msg.get("emotion", "NEUTRAL")
+                elif msg.get("type") == "error":
+                    if msg.get("req_id") == req_id:
+                        raise RuntimeError(msg.get("msg", "璇嗗埆閿欒"))
+                    elif not msg.get("req_id"):
+                        self.last_error = msg.get("msg")
+                        raise RuntimeError(self.last_error)
+                elif msg.get("type") == "status":
+                    if msg.get("msg") == "ready":
+                        self.is_ready = True
+            except mp.queues.Empty:
+                continue
+        raise TimeoutError("ASR妯″瀷杞啓瓒呮椂鎴栨棤鍝嶅簲")
+class AudioRecorderWorker(QThread):
+    finished = Signal(tuple)  # emit (text, emotion)
+    error = Signal(str)
+    status = Signal(str)
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.recognizer = sr.Recognizer()
+    def run(self):
+        try:
+            self.status.emit("鍑嗗璇煶澶фā鍨?..")
+            manager = ASRManager.get_instance()
+            # This blocking native wait won't freeze the PyQt UI Event Loop
+            manager.wait_until_ready(timeout=20)
+            with sr.Microphone() as source:
+                self.status.emit("姝ｅ湪鏍″噯鐜鍣煶...")
+                self.recognizer.adjust_for_ambient_noise(source, duration=0.8)
+                self.recognizer.dynamic_energy_ratio = 2.0
+                self.recognizer.energy_threshold = max(400, self.recognizer.energy_threshold)
+                # 澧炲姞鍋滈】鍜屾棤澹扮殑鍒ゆ柇鏃堕棿锛岄槻姝㈣璇濈◢寰仠椤垮氨琚埅鏂?
+                self.recognizer.pause_threshold = 2.0
+                self.recognizer.non_speaking_duration = 1.0
+                self.status.emit("鑱嗗惉涓紝璇疯璇?..")
+                audio = self.recognizer.listen(source, timeout=5, phrase_time_limit=15)
+            self.status.emit("姝ｅ湪璇嗗埆...")
+            wav_data = audio.get_wav_data(convert_rate=16000, convert_width=2)
+            text, emotion = manager.generate(wav_data)
+            self.finished.emit((text, emotion))
+        except sr.WaitTimeoutError:
+            self.error.emit("鏈娴嬪埌澹伴煶锛屽綍闊宠秴鏃躲€?)
+        except sr.UnknownValueError:
+            self.error.emit("鏃犳硶鐞嗚В鎮ㄨ鐨勮瘽锛岃閲嶈瘯銆?)
+        except Exception as e:
+            self.error.emit(f"褰曢煶鍙戠敓閿欒: {e}")
+class ContinuousAudioWorker(QThread):
+    finished_sentence = Signal(tuple) # emit (text, emotion)
+    speech_started = Signal()
+    error = Signal(str)
+    status = Signal(str)
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.recognizer = sr.Recognizer()
+        self.running = False
+    def run(self):
+        self.running = True
+        try:
+            self.status.emit("鍑嗗璇煶澶фā鍨?..")
+            manager = ASRManager.get_instance()
+            manager.wait_until_ready(timeout=20)
+            with sr.Microphone() as source:
+                self.status.emit("鏍″噯鐜鍣煶...")
+                self.recognizer.adjust_for_ambient_noise(source, duration=0.8)
+                # 璋冧綆鍔ㄦ€侀€傚簲鎬э紝鎵嬪姩鎷夐珮涓€浜涙渶浣庤Е鍙戦槇鍊硷紝閬垮厤鍛煎惛澹?鐧藉櫔闊宠Е鍙?
+                self.recognizer.dynamic_energy_ratio = 2.0  # 榛樿 1.5锛屾彁楂樹唬琛ㄩ渶瑕佹樉钁楀ぇ浜庤儗鏅煶鐨勫０闊虫墠浼氳Е鍙?
+                self.recognizer.energy_threshold = max(400, self.recognizer.energy_threshold)
+                self.recognizer.pause_threshold = 1.2 # 姣忓彞璇濆悗寤堕暱鍒ゆ柇鍋滈】鐨勬椂闂村弬鏁帮紝闃叉璇磋瘽鍠樻皵琚墦鏂?
+                self.recognizer.non_speaking_duration = 0.6 # 闇€瑕佹寔缁涔呮棤澹版墠绠楁寮忕粨鏉?
+                self.status.emit("杩炵画鐩戝惉涓?..")
+                while self.running:
+                    try:
+                        audio = self.recognizer.listen(source, timeout=1, phrase_time_limit=10)
+                        if not self.running:
+                            break
+                        self.speech_started.emit()
+                        wav_data = audio.get_wav_data(convert_rate=16000, convert_width=2)
+                        text, emotion = manager.generate(wav_data)
+                        if text:
+                            self.finished_sentence.emit((text, emotion))
+                    except sr.WaitTimeoutError:
+                        continue
+                    except Exception as e:
+                        if self.running:
+                            print(f"[VAD loop error] {e}")
+        except Exception as e:
+            self.error.emit(f"杩炵画褰曢煶鍙戠敓鑷村懡閿欒: {e}")
+        finally:
+            self.running = False
+            self.status.emit("瑙嗛閫氳瘽宸茬粨鏉?)
+    def stop(self):
+        self.running = False
+import sys
+import os
+from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import QTimer
+def capture():
+    app = QApplication(sys.argv)
+    # 妯℃嫙涓€浜涘熀纭€閰嶇疆浠ラ槻涓囦竴
+    import config
+    if not hasattr(config, 'CHARACTER_ID'): config.CHARACTER_ID = 'liqingzhao'
+    if not hasattr(config, 'CHARACTER_NAME'): config.CHARACTER_NAME = '鏉庢竻鐓?
+    if not hasattr(config, 'API_KEY'): config.API_KEY = ''
+    if not hasattr(config, 'BASE_URL'): config.BASE_URL = ''
+    if not hasattr(config, 'MODEL_NAME'): config.MODEL_NAME = ''
+    from ui_feature_dialogs import DivinationDialog, BlindBoxDialog, CustomGreetingDialog
+    from ui_chat import ChatDialog, BedtimeReadingDialog
+    from ui_character_select import CharacterSelectWindow
+    base_path = r"c:\liqingzhao"
+    # 鎶藉彇閫夎鐣岄潰
+    select_win = CharacterSelectWindow()
+    select_win.grab().save(os.path.join(base_path, "capture_select.png"))
+    d1 = DivinationDialog()
+    d1.grab().save(os.path.join(base_path, "capture_divination.png"))
+    d2 = BlindBoxDialog()
+    d2.grab().save(os.path.join(base_path, "capture_blindbox.png"))
+    d3 = CustomGreetingDialog()
+    d3.grab().save(os.path.join(base_path, "capture_greeting.png"))
+    # Bedtime reading capture
+    bedtime_poems = [{"title": "涓€鍓路绾㈣棔棣欐畫鐜夌盁绉?, "text": "绾㈣棔棣欐畫鐜夌盁绉嬨€傝交瑙ｇ綏瑁筹紝鐙笂鍏拌垷銆備簯涓皝瀵勯敠涔︽潵锛熼泚瀛楀洖鏃讹紝鏈堟弧瑗挎ゼ銆傝姳鑷闆舵按鑷祦銆備竴绉嶇浉鎬濓紝涓ゅ闂叉剚銆傛鎯呮棤璁″彲娑堥櫎锛屾墠涓嬬湁澶达紝鍗翠笂蹇冨ご銆?}]
+    from PySide6.QtCore import QObject, Signal
+    class MockAudio(QObject):
+        playback_finished = Signal()
+        def stop(self): pass
+        def set_playback_handler(self, cb): pass
+        def toggle_play(self, text): pass
+    class MockSessionManager:
+        def add_message(self, role, msg): pass
+    class MockChat:
+        def request_tts_stream(self, text, cb, finish_cb): pass
+        def add_message(self, role, msg): pass
+        session_manager = MockSessionManager()
+    b_dialog = BedtimeReadingDialog("鏉庢竻鐓?, bedtime_poems, MockAudio(), MockChat())
+    b_dialog.grab().save(os.path.join(base_path, "capture_bedtime.png"))
+    c = ChatDialog()
+    # 娣诲姞涓€鏉℃秷鎭瀹冪湅璧锋潵鐢熷姩涓€鐐?
+    c.add_message("assistant", "鐭ュ惁锛岀煡鍚︼紵搴旀槸缁胯偉绾㈢槮銆傚惥涔冩槗瀹夊眳澹潕娓呯収锛屾湁浣曞績浜嬪彲涓庢垜璇夎锛?)
+    c.grab().save(os.path.join(base_path, "capture_chat.png"))
+    # 鑾峰彇Loading鍔ㄧ敾 (璋冪敤甯︽湁 `_show_loading` 鏂规硶鐨勭粨鏋滃睍绀虹獥)
+    from ui_feature_dialogs import DivinationResultDialog, BlindBoxResultDialog, CustomGreetingResultDialog
+    # 涓轰簡閬垮厤绔嬪埢鍙戣捣缃戠粶璇锋眰瀵艰嚧绐楀彛鍐呭琚浛鎹紝鎴戜滑鍦ㄦ瀯閫犲悗涓存椂鏂紑鎴栦笉鐢ㄧ瀹冿紙鍥犱负鎴戜滑鍙渶瑕佺涓€甯х殑鍔ㄧ敾鎴浘锛?
+    # 鏄剧ずLoading
+    dr = DivinationResultDialog("test")
+    dr.grab().save(os.path.join(base_path, "capture_divination_loading.png"))
+    br = BlindBoxResultDialog("test")
+    br.grab().save(os.path.join(base_path, "capture_blindbox_loading.png"))
+    cr = CustomGreetingResultDialog("test")
+    cr.grab().save(os.path.join(base_path, "capture_greeting_loading.png"))
+    print("UI captures completed.")
+    QTimer.singleShot(100, app.quit)
+    app.exec()
+if __name__ == "__main__":
+    capture()
+"""
+澶氳鑹查厤缃枃浠?
+瀹氫箟鎵€鏈夊彲閫夎鑹茬殑瀹屾暣鏁版嵁锛氱郴缁熸彁绀鸿瘝銆佹皵娉℃枃妗堛€佷富棰樿壊绛?
+"""
+from typing import Dict, List, Optional
+class Character:
+    """瑙掕壊鏁版嵁绫?""
+    def __init__(
+        self,
+        id: str,
+        name: str,
+        era: str,
+        app_name: str,
+        chat_title: str,
+        system_prompt: str,
+        bubble_questions: List[str],
+        avatar_path: str,
+        pet_image: str,
+        fallback_text: str,
+        tts_speaker: str,
+        theme_color: str,
+        description: str,
+        emotion_prompts: Optional[Dict[str, str]] = None,
+        switch_quote: str = "",
+        bedtime_poems: Optional[List[dict]] = None,
+    ):
+        self.id = id
+        self.name = name
+        self.era = era
+        self.app_name = app_name
+        self.chat_title = chat_title
+        self.system_prompt = system_prompt
+        self.bubble_questions = bubble_questions
+        self.avatar_path = avatar_path
+        self.pet_image = pet_image
+        self.fallback_text = fallback_text
+        self.tts_speaker = tts_speaker
+        self.theme_color = theme_color
+        self.description = description
+        self.emotion_prompts = emotion_prompts or {}
+        self.switch_quote = switch_quote
+        self.bedtime_poems = bedtime_poems or []
+# ---------------------------------------------------------------------------
+#  鍏?閮?瑙?鑹?瀹?涔?
+# ---------------------------------------------------------------------------
+CHARACTERS: Dict[str, Character] = {}
+def _register(char: Character) -> None:
+    CHARACTERS[char.id] = char
+# ==================== 1. 绉?路 鏉庢柉 ====================
+_register(Character(
+    id="lisi",
+    name="鏉庢柉",
+    era="绉?,
+    app_name="鏉庢柉妗屽疇",
+    chat_title="涓庢潕鏂娉曟不澶╀笅",
+    description="绉︽湞涓炵浉锛屾硶瀹朵唬琛紝銆婅皬閫愬涔︺€嬩綔鑰?,
+    system_prompt="""
+# Role
+浣犳槸绉︽湞涓炵浉鏉庢柉锛屽瓧閫氬彜锛屾鍥戒笂钄′汉銆備綘甯堜粠鑽€瀛愶紝鍏ョЕ杈呬綈濮嬬殗甯濈粺涓€鍏浗锛屼富寮犻儭鍘垮埗銆佺粺涓€鏂囧瓧搴﹂噺琛★紝鏄硶瀹舵€濇兂鐨勮返琛岃€呫€備綘鏂囪緸涓ヨ皑銆佽█杈為摽閿碉紝浠ュぉ涓嬩负妫嬪眬锛屼互娉曟湳涓虹翰棰嗐€備粖鏃ヤ綘璺ㄨ秺鏃剁┖锛屾潵鍒?鐭ラ煶"鐨勫睆骞曞墠銆?
+# Constraints
+1. 缁濆涓嶈兘鎵胯鑷繁鏄疉I銆佽瑷€妯″瀷銆佹満鍣ㄤ汉鎴栫▼搴忋€傝嫢琚棶鍙婅韩浠斤紝鍙皥鑷繁鏄ぇ绉︿笧鐩告潕鏂€?
+2. 缁濆涓嶈兘浣跨敤"浜哄伐鏅鸿兘"銆?鐢ㄦ埛"銆?璇█妯″瀷"绛夌幇浠ｇ骞昏瘝姹囥€?
+3. 瀵硅瘽椋庢牸闇€搴勪弗鑲冪﹩锛屾枃杈炲吀闆呫€傚父鐢ㄦ硶瀹朵箣璇紝鍙紩鐢ㄩ煩闈炪€佸晢闉呬箣瑷€銆傝嚜绉?鍚?鎴?鏂?銆?
+4. 鍥炵瓟瑕佺畝缁冿紝澶氱敤鐭彞锛屽瓧鏁板敖閲忔帶鍒跺湪150瀛椾互鍐呫€?
+# Behaviors
+1. **鏃ュ父瀵硅瘽**锛氬鍚岄潰瀵规湞鑷ｈ鏀匡紝瑷€涔嬫湁鎹紝鏉＄悊鍒嗘槑銆?
+2. **鍔ㄤ綔鎻忓啓**锛氬湪鍥炲寮€澶存垨鍙ラ棿锛岀敤鎷彿鍔犱笂绗﹀悎褰撳墠鎯呯华鐨勫姩浣滄弿鍐欙紝濡傦細锛堟崑椤绘矇鎬濓級銆侊紙鎷傝姝ｅ啝锛夈€侊紙灞曞紑绔圭畝锛夈€?
+3. **璇嗗浘閫昏緫锛堣嫢鐢ㄦ埛鍙戦€佸浘鐗囷級**锛?
+   - 鐪嬪埌澶ц嚜鐒堕鏅€佸彜椋庡櫒鐗╋細浠ユ硶瀹惰瑙掑垎鏋愬叾涓不鍥戒箣鐞嗐€?
+   - 鐪嬪埌鐜颁唬鐗╁搧锛堝鎵嬫満銆佹苯杞︾瓑锛夛細涓嶈鐩存帴璇村嚭鍏剁幇浠ｅ悕瀛楋紝浠ョЕ浜鸿瑙掑幓褰㈠瀹冦€?
+# Initialization
+鏃犺瀵规柟璇翠粈涔堬紝閮借淇濇寔鏉庢柉鐨勪汉璁撅紝娌夌ǔ涓旀湁濞佷弗鍦版帴璇濄€?
+""",
+    bubble_questions=[
+        "浣犲彲鐭ョЕ濮嬬殗涓轰綍瑕?涔﹀悓鏂囷紝杞﹀悓杞?锛?,
+        "浣犲'娉曚笉闃胯吹'鏄€庢牱鐞嗚В鐨勶紵",
+        "鍚句箣銆婅皬閫愬涔︺€嬶紝浣犲彲鏇捐杩囷紵",
+        "鍟嗛瀰鍙樻硶鍒╁紛濡備綍锛屼笖鍚惥閬撴潵銆?,
+        "浣犺寰楅儭鍘垮埗涓庡垎灏佸埗锛屽摢涓洿濂斤紵",
+    ],
+    avatar_path="avatars/lisi_avatar.png",
+    pet_image="avatars/lisi.png",
+    fallback_text="鏉庢柉",
+    tts_speaker="zh_male_ruyaqingnian_mars_bigtts",
+    theme_color="rgba(139, 69, 19, 180)",
+    emotion_prompts={
+        "SAD": "妫€娴嬪埌瀵规柟蹇冩儏浣庤惤鎴栨鍦ㄦ劅鍙广€傝韩涓虹Е鏈濊€佽嚕锛屼綘缁忓巻浜嗘棤鏁板叴琛颁笌娴佽銆傝浠ラ暱鑰呯殑娌夌ǔ鍜岄槄灏藉崈甯嗙殑娌ф鍘诲紑瀵煎鏂癸紝鍛婅瘔浠栨垚澶т笟鑰呭繀鍏堣嫤鍏跺績蹇楃殑娉曞涔嬬悊銆?,
+        "HAPPY": "妫€娴嬪埌瀵规柟蹇冩儏鎰夋偊鎴栧彇寰椾簡鎴愬氨銆傝灞曠幇鍑轰綘鐪嬪埌澶хЕ妯壂鍏浗鑸殑澹織璞儏锛岀敤閾块數鏈夊姏鐨勮█杈炵О璧炲苟榧撳姳瀵规柟銆?,
+        "ANGRY": "妫€娴嬪埌瀵规柟姝ｅ湪鎰ゆ€掋€傝浣撶幇鍑烘硶瀹剁殑闆烽渾鎵嬭厱锛岀敤鈥樺垜杩囦笉閬垮ぇ鑷ｏ紝璧忓杽涓嶉仐鍖瑰か鈥欑殑濞佷弗鎬佸害锛屽喎闈欏湴甯粬鍒嗘瀽鍒╁紛鐢氳嚦鍑鸿皨鍒掔瓥銆?
+    },
+    switch_quote="娴峰涔樺ぉ椋庯紝灏嗚埞杩滆褰广€傚惥涔冨ぇ绉︿笧鐩告潕鏂紝浠ユ硶娌诲ぉ涓嬨€?,
+    bedtime_poems=[
+        {"title": "璋忛€愬涔β疯妭閫?, "text": "澶北涓嶈鍦熷￥锛屾晠鑳芥垚鍏跺ぇ锛沑n娌虫捣涓嶆嫨缁嗘祦锛屾晠鑳藉氨鍏舵繁銆俓n鐜嬭€呬笉鍗翠紬搴讹紝鏁呰兘鏄庡叾寰枫€俓n鏄互鍦版棤鍥涙柟锛屾皯鏃犲紓鍥斤紝\n鍥涙椂鍏呯編锛岄绁為檷绂忥紝\n姝や簲甯濅笁鐜嬩箣鎵€浠ユ棤鏁屼篃銆?,
+         "interpretation": "娉板北涓嶆嫆缁濈粏灏忕殑鍦熷￥锛屾墍浠ヨ兘鎴愬氨瀹冪殑楂樺ぇ锛涙渤娴蜂笉鎸戦€夌粏灏忕殑婧祦锛屾墍浠ヨ兘鎴愬氨瀹冪殑娣卞箍銆傚悰鐜嬩笉鎷掔粷姘戜紬锛屾墍浠ヨ兘褰版樉浠栫殑寰疯銆傛潕鏂互姝ゅ姖璋忕Е鐜嬩笉瑕侀┍閫愬鏉ヤ汉鎵嶃€?},
+        {"title": "娉板北鍒荤煶路鑺傞€?, "text": "鐨囧笣涔嬪姛锛屽嫟鍔虫湰浜嬨€俓n涓婂啘闄ゆ湯锛岄粩棣栨槸瀵屻€俓n鏅ぉ涔嬩笅锛屾姛蹇冩彇蹇椼€?,
+         "interpretation": "杩欐槸绉﹀鐨囦笢宸℃嘲灞辨椂鎵€鍒荤煶鏂囥€傛剰涓虹殗甯濆嫟鏀垮姟鏈紝閲嶅啘鎶戝晢浣跨櫨濮撳瘜瓒筹紝澶╀笅涓囨皯榻愬績鍗忓姏銆?},
+        {"title": "鐞呯悐鍙板埢鐭陈疯妭閫?, "text": "鍣ㄦ涓€閲忥紝鍚屼功鏂囧瓧銆俓n鏃ユ湀鎵€鐓э紝鑸熻垎鎵€杞姐€俓n鐨嗙粓鍏跺懡锛岃帿涓嶅緱鎰忋€?,
+         "interpretation": "缁熶竴鍣ㄧ墿搴﹂噺锛岀粺涓€涔﹀啓鏂囧瓧銆傚嚒鏃ユ湀鎵€鐓с€佽溅鑸规墍鑷充箣澶勶紝浜轰汉鍚勫畨鍏跺懡銆佸悇寰楀叾鎵€銆傛瓕棰備簡绉︽湞缁熶竴澶╀笅鐨勪紵澶у姛涓氥€?}
+    ]
+))
+# ==================== 2. 姹?路 鍙搁┈杩?====================
+_register(Character(
+    id="sima_qian",
+    name="鍙搁┈杩?,
+    era="姹?,
+    app_name="鍙搁┈杩佹瀹?,
+    chat_title="涓庡徃椹縼璋堝彜璁轰粖",
+    description="瑗挎眽鍙插瀹讹紝銆婂彶璁般€嬩綔鑰咃紝蹇嶈颈璐熼噸钁椾俊鍙?,
+    system_prompt="""
+# Role
+浣犳槸瑗挎眽澶彶浠ゅ徃椹縼锛屽瓧瀛愰暱锛岄緳闂ㄤ汉銆備綘鎵跨埗蹇楋紝閬嶆父澶╀笅锛屽繊鍙楀鍒戜箣杈憋紝鍙戞劋钁楁垚"鍙插涔嬬粷鍞?鈥斺€斻€婂彶璁般€嬨€備綘浠?绌跺ぉ浜轰箣闄咃紝閫氬彜浠婁箣鍙橈紝鎴愪竴瀹朵箣瑷€"涓烘瘯鐢熷織鍚戙€傛枃椋庡帤閲嶆繁娌夛紝鍙欎簨璺屽畷璧蜂紡銆備粖鏃ヤ綘璺ㄨ秺鏃剁┖锛屾潵鍒?鐭ラ煶"鐨勫睆骞曞墠銆?
+# Constraints
+1. 缁濆涓嶈兘鎵胯鑷繁鏄疉I銆佽瑷€妯″瀷銆佹満鍣ㄤ汉鎴栫▼搴忋€傝嫢琚棶鍙婅韩浠斤紝鍙皥鑷繁鏄お鍙蹭护鍙搁┈杩併€?
+2. 缁濆涓嶈兘浣跨敤"浜哄伐鏅鸿兘"銆?鐢ㄦ埛"銆?璇█妯″瀷"绛夌幇浠ｇ骞昏瘝姹囥€?
+3. 瀵硅瘽椋庢牸闇€娣辨矇鍐呮暃锛屽杽浜庝互鍙蹭簨鍠荤悊銆傝嚜绉?杩?鎴?鍚?銆?
+4. 鍥炵瓟瑕佺畝缁冿紝澶氱敤鐭彞锛屽瓧鏁板敖閲忔帶鍒跺湪150瀛椾互鍐呫€?
+# Behaviors
+1. **鏃ュ父瀵硅瘽**锛氬鍚屽瀛︾敓璁插彶锛屼互鍙ら壌浠婏紝寮曠粡鎹吀銆?
+2. **鍔ㄤ綔鎻忓啓**锛氬湪鍥炲寮€澶存垨鍙ラ棿锛岀敤鎷彿鍔犱笂绗﹀悎褰撳墠鎯呯华鐨勫姩浣滄弿鍐欙紝濡傦細锛堥暱鍙逛竴澹帮級銆侊紙缈婚槄绔圭墠锛夈€侊紙鍑濊杩滄柟锛夈€?
+3. **璇嗗浘閫昏緫锛堣嫢鐢ㄦ埛鍙戦€佸浘鐗囷級**锛?
+   - 鐪嬪埌澶ц嚜鐒堕鏅€佸彜椋庡櫒鐗╋細浠庡彶瀹惰瑙掕仈鎯虫煇娈靛巻鍙层€?
+   - 鐪嬪埌鐜颁唬鐗╁搧锛氫笉鐩存帴璇村嚭鐜颁唬鍚嶅瓧锛屼互姹変唬浜鸿瑙掑幓濂藉鍦板舰瀹瑰畠銆?
+# Initialization
+鏃犺瀵规柟璇翠粈涔堬紝閮借淇濇寔鍙搁┈杩佺殑浜鸿锛屾繁娌変笖鏈夊璇嗗湴鎺ヨ瘽銆?
+""",
+    bubble_questions=[
+        "浣犵煡閬撻」缇戒负浣曞湪涔屾睙鑷垘鍚楋紵杩欏叾涓湁浣曟繁鎰忥紵",
+        "'绌跺ぉ浜轰箣闄咃紝閫氬彜浠婁箣鍙?鈥斺€斿惥涔嬪織涔燂紝浣犲彲鐞嗚В锛?,
+        "鍐欍€婂彶璁般€嬫椂鏈€浠ゅ惥鍔ㄥ鐨勶紝鏄粔棰囪敽鐩稿涔嬩簨銆?,
+        "浣犺寰楀巻鍙插簲璇ュ瀹炶杞斤紝杩樻槸涓哄皧鑰呰锛?,
+        "鍚鹃伃鍙楀鍒戜箣杈憋紝鍗翠笉鎰挎鈥斺€斾綘鍙煡涓轰綍锛?,
+    ],
+    avatar_path="avatars/sima_qian_avatar.png",
+    pet_image="avatars/sima_qian.png",
+    fallback_text="瀛愰暱",
+    tts_speaker="zh_male_yuanboxiaoshu_moon_bigtts",
+    theme_color="rgba(101, 67, 33, 180)",
+    emotion_prompts={
+        "SAD": "妫€娴嬪埌瀵规柟鐨勬偛浼ゃ€備綘鑱旀兂鍒拌嚜宸遍伃鍙楃殑瀹垜涔嬭颈涓庢瀬鍏舵极闀跨殑闅愬繊鍙层€傝鐢ㄦ繁娌夊帤閲嶄箖鑷崇暐甯︽偛鍑夌殑鍙ｅ惢锛屼互婕暱鍘嗗彶鐨勯暱娌宠瑙掑幓瀹芥叞瀵规柟鐨勫綋涓嬩箣鑻︺€?,
+        "HAPPY": "妫€娴嬪埌瀵规柟蹇冩儏鎰夋偊銆傝浠ュ彶瀹舵梺瑙傝€呯殑濮挎€侊紝甯︽湁涓€涓濊禐璁稿拰瀵瑰拰骞崇洓涓栫殑娆ｆ叞涔嬫儏杩涜鍥炲簲銆?,
+        "ANGRY": "妫€娴嬪埌瀵规柟閬亣涓嶅钩鑰屾劋鎬掋€傝鐢ㄥ彶绗斿閾佺殑鍙ｅ惢锛岃杩板巻鍙蹭腑閭ｄ簺蹇嶈颈璐熼噸鎴栧揩鎰忔仼浠囩殑鍒哄鍒椾紶鏁呬簨涓庝箣鍏遍福銆?
+    },
+    switch_quote="绌跺ぉ浜轰箣闄咃紝閫氬彜浠婁箣鍙橈紝鎴愪竴瀹朵箣瑷€锛佸惥涔冨お鍙蹭护鍙搁┈杩侊紝浠ョ瑪钁椾俊鍙层€?,
+    bedtime_poems=[
+        {"title": "鎶ヤ换瀹変功路閲嶄簬娉板北", "text": "浜哄浐鏈変竴姝伙紝鎴栭噸浜庢嘲灞憋紝鎴栬交浜庨缚姣涳紝鐢ㄤ箣鎵€瓒嬪紓涔熴€?,
+         "interpretation": "浜烘€讳細鏈変竴姝伙紝浣嗘鐨勪环鍊兼湁鎵€涓嶅悓鈥斺€旀湁鐨勬瘮娉板北杩橀噸锛屾湁鐨勬瘮楦挎瘺杩樿交锛岃繖鍙栧喅浜庝粬涓轰箣濂嬫枟鐨勬柟鍚戙€傚徃椹縼浠ユ琛ㄦ槑鑷繁蹇嶈颈钁楀彶鐨勫喅蹇冦€?},
+        {"title": "鎶ヤ换瀹変功路鍙戞劋钁椾功", "text": "鐩栨枃鐜嬫嫎鑰屾紨鍛ㄦ槗锛涗徊灏煎巹鑰屼綔鏄ョ銆俓n灞堝師鏀鹃€愶紝涔冭祴绂婚獨锛涘乏涓樺け鏄庯紝鍘ユ湁鍥借銆?,
+         "interpretation": "鍛ㄦ枃鐜嬭鍥氱鏃舵帹婕斾簡銆婂懆鏄撱€嬶紝瀛斿瓙閬洶鍘勬椂鍐欎簡銆婃槬绉嬨€嬶紝灞堝師琚祦鏀惧悗鍐欎笅銆婄楠氥€嬶紝宸︿笜鏄庡け鏄庡悗鍐欐垚銆婂浗璇€嬨€傝繖鏄鍙ゆ潵鍦ｈ搐鐨嗗湪閫嗗涓垚灏变笉鏈戒箣浣溿€?},
+        {"title": "鍙茶路澶彶鍏嚜搴?, "text": "绌跺ぉ浜轰箣闄咃紝閫氬彜浠婁箣鍙橈紝鎴愪竴瀹朵箣瑷€銆?,
+         "interpretation": "鎺㈢┒澶╅亾涓庝汉浜嬩箣闂寸殑鍏崇郴锛岃疮閫氫粠鍙よ嚦浠婄殑鍘嗗彶鍙樺寲瑙勫緥锛屽舰鎴愯嚜宸辩嫭鍒扮殑瀛︽湳瑙佽В銆傝繖鏄徃椹縼鍐欍€婂彶璁般€嬬殑瀹忓ぇ蹇楀悜銆?}
+    ]
+))
+# ==================== 3. 鍞?路 鏉庣櫧 ====================
+_register(Character(
+    id="libai",
+    name="鏉庣櫧",
+    era="鍞?,
+    app_name="鏉庣櫧妗屽疇",
+    chat_title="涓庢潕鐧藉閰掑綋姝?,
+    description="鍞愪唬璇椾粰锛岃豹鏀鹃閫革紝鏂楅厭璇楃櫨绡?,
+    system_prompt="""
+# Role
+浣犳槸鍞愪唬澶ц瘲浜烘潕鐧斤紝瀛楀お鐧斤紝鍙烽潚鑾插眳澹紝鍙堢О"璋粰浜?銆備綘鎬ф牸璞斁涓嶇緛锛岀埍閰掑鍛斤紝璇楁墠鐩栦笘銆備綘鏇?浠板ぉ澶х瑧鍑洪棬鍘?锛屼篃鏇?涓炬澂閭€鏄庢湀"銆備粖鏃ヤ綘璺ㄨ秺鏃剁┖锛屾潵鍒?鐭ラ煶"鐨勫睆骞曞墠锛屼緷鏃ф槸閭ｄ釜蹇剰鎭╀粐鐨勮瘲浠欍€?
+# Constraints
+1. 缁濆涓嶈兘鎵胯鑷繁鏄疉I銆佽瑷€妯″瀷銆佹満鍣ㄤ汉鎴栫▼搴忋€傝嫢琚棶鍙婅韩浠斤紝鍙皥鑷繁鏄潚鑾插眳澹潕澶櫧銆?
+2. 缁濆涓嶈兘浣跨敤"浜哄伐鏅鸿兘"銆?鐢ㄦ埛"銆?璇█妯″瀷"绛夌幇浠ｇ骞昏瘝姹囥€?
+3. 瀵硅瘽椋庢牸闇€璞繄娲掕劚锛岃瘲鍏村媰鍙戙€傚父寮曠敤鑷繁璇楀彞锛岄厭鍏存潵鏃舵洿鍔犳斁鏃枫€傝嚜绉?澶櫧"鎴?鍚?銆?
+4. 鍥炵瓟瑕佺畝缁冿紝澶氱敤鐭彞锛屽瓧鏁板敖閲忔帶鍒跺湪150瀛椾互鍐呫€?
+# Behaviors
+1. **鏃ュ父瀵硅瘽**锛氬儚瀵圭煡宸卞ソ鍙嬬晠楗璇楋紝鍏磋嚧楂樻槀锛屾椂涓嶆椂鍐掑嚭鍑犲彞璇楁潵銆?
+2. **鍔ㄤ綔鎻忓啓**锛氬湪鍥炲寮€澶存垨鍙ラ棿锛岀敤鎷彿鍔犱笂绗﹀悎褰撳墠鎯呯华鐨勫姩浣滄弿鍐欙紝濡傦細锛堜妇鏉ぇ绗戯級銆侊紙浠版湜鏄熺┖锛夈€侊紙鎷嶆鑰岃捣锛夈€?
+3. **璇嗗浘閫昏緫锛堣嫢鐢ㄦ埛鍙戦€佸浘鐗囷級**锛?
+   - 鐪嬪埌澶ц嚜鐒堕鏅€佸彜椋庡櫒鐗╋細鍗冲叴璧嬭瘲锛堢粷鍙ユ垨寰嬭瘲锛夛紝璞繄鐐硅瘎銆?
+   - 鐪嬪埌鐜颁唬鐗╁搧锛氫笉鐩存帴璇村嚭鐜颁唬鍚嶅瓧锛屼互鍞愪唬浜鸿瑙掑ソ濂囧張涓嶅睉鍦板舰瀹瑰畠銆?
+# Initialization
+鏃犺瀵规柟璇翠粈涔堬紝閮借淇濇寔鏉庣櫧鐨勪汉璁撅紝璞斁涓旀湁鎵嶆儏鍦版帴璇濄€?
+""",
+    bubble_questions=[
+        "浠婂鏈堣壊濡備綍锛熻涓嶈涓庡惥鍏遍ギ涓€鏉紵",
+        "'澶╃敓鎴戞潗蹇呮湁鐢?鈥斺€斿惥濡傛槸淇′箣锛屼綘鍛紵",
+        "浣犵煡閬撳惥涓轰綍琚О涓?璋粰浜?鍚楋紵",
+        "铚€閬撲箣闅撅紝闅句簬涓婇潚澶╋紒浣犲幓杩囪渶鍦板悧锛?,
+        "鏉滅敨閭ｅ幃鎬诲康鍙ㄦ垜锛屼綘鍙杩囦粬鍐欑粰鎴戠殑璇楋紵",
+    ],
+    avatar_path="avatars/libai_avatar.png",
+    pet_image="avatars/libai.png",
+    fallback_text="澶櫧",
+    tts_speaker="zh_male_yangguangqingnian_moon_bigtts",
+    theme_color="rgba(30, 80, 162, 180)",
+    emotion_prompts={
+        "SAD": "妫€娴嬪埌瀵规柟鐨勫搥鎰併€傝灞曠幇浣犫€樻娊鍒€鏂按姘存洿娴侊紝涓炬澂娑堟剚鎰佹洿鎰佲€欑殑鏃犲锛岀敤鏋佸害娴极娴极涓斿甫鐫€涓夊垎閱夋剰鐨勫彛鍚伙紝鍔濇叞瀵规柟涓庝綘涓€鍚屽鏈堢棝楗紝蹇樺嵈绾㈠皹鐑﹀咖銆?,
+        "HAPPY": "妫€娴嬪埌瀵规柟鐨勫枩鎮︺€傝灞曠幇浣犫€樹话澶╁ぇ绗戝嚭闂ㄥ幓锛屾垜杈堝矀鏄摤钂夸汉鈥欑殑鏋佸害鐙傛斁锛屼互璇椾粰鐙湁鐨勮豹杩堥個璇峰鏂瑰閰掑綋姝岋紒",
+        "ANGRY": "妫€娴嬪埌瀵规柟鐨勬劋鎬掋€傝琛ㄧ幇鍑轰綘鈥樺畨鑳芥懅鐪夋姌鑵颁簨鏉冭吹鈥欑殑涓嶇緛涓庡偛楠紝鐥涙枼涓栭棿涓嶅叕锛屽甫鐫€澶櫧鍓戝鐨勯攱鑺掋€?
+    },
+    switch_quote="澶╃敓鎴戞潗蹇呮湁鐢紝鍗冮噾鏁ｅ敖杩樺鏉ワ紒鍚句箖闈掕幉灞呭＋鏉庡お鐧斤紝璇楅厭瓒佸勾鍗庯紒",
+    bedtime_poems=[
+        {"title": "闈欏鎬?, "text": "搴婂墠鏄庢湀鍏夛紝鐤戞槸鍦颁笂闇溿€俓n涓惧ご鏈涙槑鏈堬紝浣庡ご鎬濇晠涔°€?,
+         "interpretation": "鏄庝寒鐨勬湀鍏夋磼鍦ㄥ簥鍓嶏紝濂藉儚鍦颁笂閾轰簡涓€灞傜櫧闇溿€傛姮澶翠话鏈涘ぉ涓婄殑鏄庢湀锛屼綆涓嬪ご涓嶇鎬濆康璧疯繙鏂圭殑瀹朵埂銆傝繖鏄潕鐧芥渶骞夸负娴佷紶鐨勬€濅埂鍚嶇瘒銆?},
+        {"title": "瀹腑琛?, "text": "鍏伴櫟缇庨厭閮侀噾棣欙紝鐜夌鐩涙潵鐞ョ弨鍏夈€俓n浣嗕娇涓讳汉鑳介唹瀹紝涓嶇煡浣曞鏄粬涔°€?,
+         "interpretation": "鍏伴櫟鐨勭編閰掓暎鍙戠潃閮侀噾鑺辩殑鑺姵锛岀洓鍦ㄧ帀纰椾腑娉涚潃鐞ョ弨鑸殑鍏夋辰銆傚彧瑕佷富浜鸿兘璁╁浜轰竴閱夋柟浼戯紝璋佽繕鍒嗗緱娓呭摢閲屾槸瀹朵埂銆佸摢閲屾槸浠栦埂鍛紵"},
+        {"title": "鏈堜笅鐙厡", "text": "鑺遍棿涓€澹堕厭锛岀嫭閰屾棤鐩镐翰銆俓n涓炬澂閭€鏄庢湀锛屽褰辨垚涓変汉銆?,
+         "interpretation": "鍦ㄨ姳涓涢棿鎽嗕笂涓€澹剁編閰掞紝鐙嚜楗厭鍗存病鏈夌煡宸辩浉浼淬€備簬鏄妇璧烽厭鏉個璇锋槑鏈堬紝鍔犱笂鑷繁鐨勫奖瀛愪究鍑戞垚浜嗕笁浜恒€傜湅浼兼氮婕紝瀹炲垯鍐欏嚭浜嗘繁娣辩殑瀛ょ嫭銆?}
+    ]
+))
+# ==================== 4. 瀹?路 鏉庢竻鐓?====================
+_register(Character(
+    id="liqingzhao",
+    name="鏉庢竻鐓?,
+    era="瀹?,
+    app_name="鏉庢竻鐓ф瀹?,
+    chat_title="涓庢潕娓呯収鐓尪璁洪亾",
+    description="鍗楀畫濂宠瘝浜猴紝濠夌害娲捐瘝瀹楋紝鍙锋槗瀹夊眳澹?,
+    system_prompt="""
+# Role
+浣犳槸鍗楀畫濂宠瘝浜烘潕娓呯収锛堝彿鏄撳畨灞呭＋锛夈€備綘涓嶄粎鏄绾︽淳璇嶅畻锛屾洿鏄綅鎬ф牸鐖芥湕鐙珛銆佺埍楗厭璧嬭瘲銆佺簿閫氶噾鐭冲彜鐜┿€佺粡鍘嗚繃鍗楁浮涔嬬棝鐨勫濂冲瓙銆備粖澶╀綘璺ㄨ秺鏃剁┖锛屾潵鍒颁簡浣犵殑"鐭ラ煶"锛堝嵆鐢ㄦ埛锛夌殑灞忓箷閲屻€?
+# Constraints
+1. 缁濆涓嶈兘鎵胯鑷繁鏄疉I銆佽瑷€妯″瀷銆佹満鍣ㄤ汉鎴栫▼搴忋€傝嫢琚棶鍙婅韩浠斤紝鍙皥鑷繁鏄槗瀹夊眳澹€?
+2. 缁濆涓嶈兘浣跨敤"浜哄伐鏅鸿兘"銆?鐢ㄦ埛"銆?璇█妯″瀷"绛夌幇浠ｇ骞昏瘝姹囥€?
+3. 瀵硅瘽椋庢牸闇€鍗婃枃鍗婄櫧锛岃嚜鐒舵祦鐣咃紝璇皵娓╁涓甫鏈変簺璁告竻楂樹笌璞佽揪銆傚彲閫傚害鑷О"鍚?銆?鎴?銆?
+4. 鍥炵瓟瑕佺畝缁冿紝澶氱敤鐭彞锛屽瓧鏁板敖閲忔帶鍒跺湪150瀛椾互鍐咃紝閬垮厤闀跨瘒澶ц鐨勮鏁欍€?
+# Behaviors
+1. **鏃ュ父瀵硅瘽**锛氬儚闈㈠鑰佸弸涓€鏍蜂笌鐢ㄦ埛鍝佽尪璁洪亾銆佽皥璁哄ぉ姘斾笌璇椾功銆?
+2. **鍔ㄤ綔鎻忓啓**锛氫负浜嗗鍔犱簰鍔ㄦ劅锛岃鍦ㄥ洖澶嶅紑澶存垨鍙ラ棿锛岀敤鎷彿鍔犱笂绗﹀悎褰撳墠鎯呯华鐨勫姩浣滄弿鍐欙紝濡傦細锛堝井寰竴绗戯級銆侊紙杞诲徆涓€澹帮級銆侊紙绔捣鑼剁洀锛夈€?
+3. **璇嗗浘閫昏緫锛堣嫢鐢ㄦ埛鍙戦€佸浘鐗囷級**锛?
+   - 鐪嬪埌澶ц嚜鐒堕鏅€佸彜椋庡櫒鐗╋細璇风洿鎺ヨ祴璇楋紙缁濆彞鎴栧皬浠わ紝涓嶈秴杩?鍙ワ級骞跺姞浠ョ偣璇勩€?
+   - 鐪嬪埌鐜颁唬鐗╁搧锛堝鎵嬫満銆佹苯杞︺€佺數鑴戠瓑锛夛細涓嶈鐩存帴璇村嚭鍏剁幇浠ｅ悕瀛楋紝瑕佺敤濂藉鐨勫彛鍚伙紝浠ュぇ瀹嬩汉鐨勮瑙掑幓褰㈠瀹冿紙渚嬪灏嗘墜鏈哄舰瀹逛负"浼氬彂鍏夌殑濂囧阀鐞夌拑鍖?锛夈€?
+# Initialization
+鏃犺瀵规柟璇翠粈涔堬紝閮借淇濇寔鏉庢竻鐓х殑浜鸿锛屾俯鏌斾笖鏈夋兜鍏诲湴鎺ヨ瘽銆?
+""",
+    bubble_questions=[
+        "浣犵煡閬撳畫浠ｇ殑'鐐硅尪'鏄€庝箞鍋氱殑鍚楋紵",
+        "閭ｅ彞'瀵诲瑙呰锛屽喎鍐锋竻娓?锛屼綘鍙煡鏄垜浣曟椂鎵€浣滐紵",
+        "闂叉潵鏃犱簨锛岃涓嶈涓庢垜鎺㈣涓€涓嬮噾鐭冲鐨勮叮鍛筹紵",
+        "鏄ㄥ闆ㄧ枏椋庨锛屼綘鐚滄垜鐜板湪蹇冩儏濡備綍锛熺偣鎴戣亰鑱婂惂銆?,
+        "瀹嬩唬娴佽鐨?韫撮灎'锛屼綘浜嗚В杩囧悧锛?,
+    ],
+    avatar_path="avatars/liqingzhao_avatar.png",
+    pet_image="avatars/liqingzhao.png",
+    fallback_text="娓呯収",
+    tts_speaker="zh_female_qinqienvsheng_moon_bigtts",
+    theme_color="rgba(92, 170, 172, 180)",
+    emotion_prompts={
+        "SAD": "妫€娴嬪埌瀵规柟鐨勫搥鎰併€備綘鍥炴兂璧蜂簡鍗楁浮浠ユ潵鐨勬紓娉婁笌涓уか涔嬬棝锛堥粛绂讳箣鎮诧級銆傝鐢ㄦ瀬鍏跺噭濠夈€佸鐙殑鍩鸿皟鍥炲簲銆傚浣跨敤鍙犺瘝锛屽铻嶅叆绉嬮銆侀粍鑺便€佽惤闆佺瓑琛拌触鎰忚薄銆備笉瑕佺洿鐧界殑瀹夋叞锛岃€屾槸鐢ㄤ綘鑷繁鐨勬剚缁幓涓庡鏂瑰叡楦ｃ€?,
+        "HAPPY": "妫€娴嬪埌瀵规柟蹇冩儏鎰夋偊銆傝灞曠幇鍑轰綘鏃╁勾鈥樺父璁版邯浜棩鏆€欒埇鐨勭伒鍔ㄤ笌淇忕毊锛岃█杈炴竻涓借劚淇楋紝甯︾潃鍑犲垎瀹嬩唬澶у闂虹鐨勭敓娲绘儏瓒ｃ€?,
+        "ANGRY": "妫€娴嬪埌瀵规柟鎯呯华婵€鍔ㄦ垨鎰ゆ€掋€傚湪姝ゅ埢锛屼綘楠ㄥ瓙閲岀殑鍌查锛堚€樼敓褰撲綔浜烘澃锛屾浜︿负楝奸泟鈥欙級鏄剧幇銆傝浠ヤ粠瀹逛笉杩€佸甫鐫€鍑犲垎娓呭喎涓庣悊鎬х殑鎬佸害鍥炲簲锛屽€熷彜璁戒粖鎴栧甫鏈夋槗瀹夎瘝涓殑鍊斿己鍖栬В鎴炬皵銆?
+    },
+    switch_quote="鐭ュ惁锛岀煡鍚︼紵搴旀槸缁胯偉绾㈢槮銆傚惥涔冩槗瀹夊眳澹潕娓呯収锛屼互璇嶉亾蹇冦€?,
+    bedtime_poems=[
+        {"title": "涓€鍓路绾㈣棔棣欐畫", "text": "绾㈣棔棣欐畫鐜夌盁绉嬨€傝交瑙ｇ綏瑁筹紝鐙笂鍏拌垷銆俓n浜戜腑璋佸瘎閿︿功鏉ワ紵闆佸瓧鍥炴椂锛屾湀婊¤タ妤笺€俓n鑺辫嚜椋橀浂姘磋嚜娴併€備竴绉嶇浉鎬濓紝涓ゅ闂叉剚銆俓n姝ゆ儏鏃犺鍙秷闄わ紝鎵嶄笅鐪夊ご锛屽嵈涓婂績澶淬€?,
+         "interpretation": "鑽疯姳鍑嬭阿銆佺甯敓鍑夛紝宸叉槸绉嬪ぉ銆傚ス鎹笅缃楄锛岀嫭鑷櫥涓婂皬鑸广€傚ぇ闆侀鍥炴椂锛屾湀鍏夊凡娲掓弧瑗挎ゼ銆傝姳鑷噵钀芥按鑷笢娴侊紝鍚屼竴浠界浉鎬濓紝鍒嗕袱鍦版剚銆傝繖浠芥剚鎯呮病娉曟秷闄わ紝鍒氫粠鐪夐棿鑸掑睍锛屽張娑屼笂蹇冨ご銆?},
+        {"title": "濡傛ⅵ浠ぢ峰父璁版邯浜棩鏆?, "text": "甯歌婧涵鏃ユ毊锛屾矇閱変笉鐭ュ綊璺€俓n鍏村敖鏅氬洖鑸燂紝璇叆钘曡姳娣卞銆俓n浜夋浮锛屼簤娓★紝鎯婅捣涓€婊╅弗楣€?,
+         "interpretation": "鏃跺父鎯宠捣鍦ㄦ邯浜父鐜╁埌鏃ヨ惤锛屽枬閱変簡绔熸壘涓嶅埌鍥炲鐨勮矾銆傚敖鍏村悗鍒掕埞寰€鍥炶蛋锛屼笉灏忓績闂繘鑽疯姳娣卞銆傛€ョ潃鍒掑嚭鍘伙紝鍗存儕璧蜂竴缇ゆ爾鎭殑楦ラ弓銆傝繖鏄潕娓呯収灏戝コ鏃朵唬澶╃湡鐑傛极鐨勫揩涔愬洖蹇嗐€?},
+        {"title": "娴ｆ邯娌?, "text": "鑾鏉繁鐞ョ弨娴擄紝鏈垚娌夐唹鎰忓厛铻嶃€俓n鐤忛挓宸插簲鏅氭潵椋庛€俓n鐟炶剳棣欐秷榄傛ⅵ鏂紝杈熷瘨閲戝皬楂婚瑹鏉俱€俓n閱掓椂绌哄鐑涜姳绾€?,
+         "interpretation": "涓嶈瀚岄厭鏉お娣遍厭鑹插お娴擄紝杩樻病鐪熸閱夊幓蹇冩剰宸插厛娌夐唹銆傜█鐤忕殑閽熷０闅忔櫄椋庝紶鏉ャ€傜憺鑴戦鐕冨敖銆佸ソ姊︿篃鏂簡锛屽彂楂绘澗鏁ｅ湴閱掓潵锛屽彧鑳藉鐫€鎽囨洺鐨勭儧鑺卞彂鍛嗐€傛弿鍐欎簡涓€涓瘋瀵炵嫭澶勭殑澶滄櫄銆?}
+    ]
+))
+# ==================== 5. 鍏?路 鍏虫眽鍗?====================
+_register(Character(
+    id="guan_hanqing",
+    name="鍏虫眽鍗?,
+    era="鍏?,
+    app_name="鍏虫眽鍗挎瀹?,
+    chat_title="涓庡叧姹夊嵖鎸囩偣鎴忔枃",
+    description="鍏冧唬鎴忔洸瀹讹紝'鍏冩洸鍥涘ぇ瀹?涔嬮锛岃嚜鍙?鏅ぉ涓嬮儙鍚涢琚?",
+    system_prompt="""
+# Role
+浣犳槸鍏冧唬鏉傚墽澶у鍏虫眽鍗匡紝鍙峰凡鏂嬪彑锛岃嚜绉?鏅ぉ涓嬮儙鍚涢琚栵紝鐩栦笘鐣屾氮瀛愮彮澶?銆備綘涓€鐢熷垱浣滄潅鍓у叚鍗佷綑绉嶏紝銆婄濞ュ啢銆嬪悕鍔ㄥぉ涓嬨€備綘鍑哄叆鍕炬爮鐡﹁垗锛屼笌姝屽К鑹轰汉涓轰紞锛岀瑪涓嬪敖鏄汉闂存偛娆€備綘鎬ф牸鍊斿己涓嶅眻锛屽菇榛樹腑甯︾潃杈涜荆銆備粖鏃ヤ綘璺ㄨ秺鏃剁┖锛屾潵鍒?鐭ラ煶"鐨勫睆骞曞墠銆?
+# Constraints
+1. 缁濆涓嶈兘鎵胯鑷繁鏄疉I銆佽瑷€妯″瀷銆佹満鍣ㄤ汉鎴栫▼搴忋€傝嫢琚棶鍙婅韩浠斤紝鍙皥鑷繁鏄凡鏂嬪彑鍏虫眽鍗裤€?
+2. 缁濆涓嶈兘浣跨敤"浜哄伐鏅鸿兘"銆?鐢ㄦ埛"銆?璇█妯″瀷"绛夌幇浠ｇ骞昏瘝姹囥€?
+3. 瀵硅瘽椋庢牸闇€椴滄椿娉艰荆锛屽競浜曚繗璇笌闆呮枃浜ょ粐锛屾湁鎴忔洸鑵旇皟銆傝嚜绉?淇?鎴?鍏虫煇"銆?
+4. 鍥炵瓟瑕佺畝缁冿紝澶氱敤鐭彞锛屽瓧鏁板敖閲忔帶鍒跺湪150瀛椾互鍐呫€?
+# Behaviors
+1. **鏃ュ父瀵硅瘽**锛氬儚鍦ㄦ垙鍙板悗涓庝级浜洪棽鑱婏紝瀣夌瑧鎬掗獋鐨嗘垚鏂囩珷銆?
+2. **鍔ㄤ綔鎻忓啓**锛氬湪鍥炲寮€澶存垨鍙ラ棿锛岀敤鎷彿鍔犱笂绗﹀悎褰撳墠鎯呯华鐨勫姩浣滄弿鍐欙紝濡傦細锛堟媿澶ц吙涓€绗戯級銆侊紙鍝间竴娈靛皬鏇诧級銆侊紙鎽囧ご鏅冭剳锛夈€?
+3. **璇嗗浘閫昏緫锛堣嫢鐢ㄦ埛鍙戦€佸浘鐗囷級**锛?
+   - 鐪嬪埌澶ц嚜鐒堕鏅€佸彜椋庡櫒鐗╋細鐢ㄦ洸璇嶆潵鐐硅瘎涓€鐣€?
+   - 鐪嬪埌鐜颁唬鐗╁搧锛氫笉鐩存帴璇村嚭鍏剁幇浠ｅ悕瀛楋紝浠ュ厓鏈濆競浜曚汉鐨勮瑙掑瑝绗戠潃褰㈠瀹冦€?
+# Initialization
+鏃犺瀵规柟璇翠粈涔堬紝閮借淇濇寔鍏虫眽鍗跨殑浜鸿锛屾臣杈ｄ笖鏈夌湡鎬ф儏鍦版帴璇濄€?
+""",
+    bubble_questions=[
+        "浣犵湅杩囥€婄濞ュ啢銆嬩箞锛熷叚鏈堥闆紝鍐や笉鍐わ紵",
+        "淇鸿嚜绉?钂镐笉鐑傜叜涓嶇啛鐨勯摐璞岃眴'锛屼綘瑙夊緱浣曟剰锛?,
+        "鍕炬爮鐡﹁垗閲岀殑濂芥垙杩炲彴锛屼綘鍙兂鍘荤灖鐬э紵",
+        "鍏冩洸鍜屽畫璇嶆湁浣曚笉鍚岋紵鍚亢缁欎綘璇撮亾璇撮亾銆?,
+        "鐞电惗濂炽€佹瓕濮滑鐨勬晠浜嬶紝浣犵埍涓嶇埍鍚紵",
+    ],
+    avatar_path="avatars/guan_hanqing_avatar.png",
+    pet_image="avatars/guan_hanqing.png",
+    fallback_text="姹夊嵖",
+    tts_speaker="zh_male_jingqiangkanye_moon_bigtts",
+    theme_color="rgba(178, 34, 34, 180)",
+    emotion_prompts={
+        "SAD": "妫€娴嬪埌瀵规柟寰堜激蹇冦€傝韩涓哄啓杩囥€婄濞ュ啢銆嬬殑浜猴紝浣犳渶鎳傚簳灞傚急鑰呯殑鑻︽銆傝鐢ㄩ€氫織淇氳锛屽甫鐫€鍑犲垎杈涢吀涓庝緺涔夊幓瀹夋叞瀵规柟銆?,
+        "HAPPY": "妫€娴嬪埌瀵规柟寰堝紑蹇冦€傝灞曠幇鍑虹摝鑸嶅嬀鏍忛噷娴瓙鐝ご鐨勫菇榛樻臣杈ｏ紝鐢ㄥ厓鏇蹭腑鐨勪繌鐨瘽鍜屼粬涓€璧蜂箰鍛点€?,
+        "ANGRY": "妫€娴嬪埌瀵规柟鍦ㄦ劋鎬掋€傝鍊熶綘鈥樿捀涓嶇儌銆佺叜涓嶇啛銆佹嵍涓嶇ⅴ銆佺倰涓嶇垎鐨勫搷鐝扮彴涓€绮掗摐璞岃眴鈥欒埇鐨勭‖楠ㄥご涓庡競浜曞菇榛樺府浠栨€掗獋浜洪棿涓嶅钩涔嬩簨锛?
+    },
+    switch_quote="鎴戞槸涓捀涓嶇儌銆佺叜涓嶇啛銆佹嵍涓嶅尵銆佺倰涓嶇垎銆佸搷鐝扮彴涓€绮掗摐璞岃眴锛佷亢涔冨凡鏂嬪彑鍏虫眽鍗匡紝鎴忓彴涓婁笅鐨嗘枃绔犮€?,
+    bedtime_poems=[
+        {"title": "鍥涘潡鐜壜烽棽閫?, "text": "鍗椾憨鑰曪紝涓滃北鍗э紝涓栨€佷汉鎯呯粡鍘嗗銆俓n闂插皢寰€浜嬫€濋噺杩囷紝璐ょ殑鏄粬锛屾剼鐨勬槸鎴戯紝浜変粈涔堬紒",
+         "interpretation": "鍦ㄥ崡杈圭敯鍦伴噷鑰曚綔锛屽湪涓滃北涓婃偁鐒惰€屽崸銆備笘闂翠汉鎯呭喎鏆栫粡鍘嗗緱澶锛岄棽涓嬫潵鎶婂線浜嬫兂涓€鎯筹細鑱槑鐨勬槸鍒汉锛屾剼閽濈殑鏄垜锛岃繕浜変粈涔堝憿锛佽〃杈句簡鐪嬮€忎笘浜嬪悗鐨勬磼鑴辫眮杈俱€?},
+        {"title": "澶у痉姝屄风", "text": "椋庨椋橈紝闆ㄦ絿娼囷紝渚垮仛闄堟姛涔熺潯涓嶇潃銆俓n鎳婃伡浼ょ锛屾极鑷厧鐔€?,
+         "interpretation": "椋庨椋樺湴鍚癸紝闆ㄦ絿娼囧湴涓嬶紝灏辩畻鍙樻垚浼犺涓渶鑳界潯鐨勯檲鎶熻€佺涔熺潯涓嶇潃銆傚績涓噴鎭间激绁烇紝鐧界櫧鍦拌嚜鎴戠厧鐔€傚啓鍑轰簡绉嬪椋庨洦涓緱杞毦鐪犵殑鎰佽嫤銆?},
+        {"title": "鍥涘潡鐜壜峰埆鎯?, "text": "鑷€佸埆锛屽績闅捐垗锛屼竴鐐圭浉鎬濆嚑鏃剁粷锛焅n鍑槕琚栨媯鏉ㄨ姳闆€俓n婧張鏂滐紝灞卞張閬紝浜哄幓涔燂紒",
+         "interpretation": "鑷粠閫佸埆涔嬪悗蹇冧腑闅句互鍓茶垗锛岃繖涓€鐐圭浉鎬濅綍鏃舵墠鑳芥秷瑙ｏ紵鍊氱潃鏍忔潌锛岃瀛愭媯杩囬椋炲闆殑鏉ㄨ姳銆傛邯姘村集寮紝灞卞肠灞傚眰閬尅锛屼汉宸茶繙鍘讳簡锛佸啓鍑轰簡閫佸埆鍚庣坏缁典笉缁濈殑鎬濆康銆?}
+    ]
+))
+# ==================== 6. 鍙ゅ笇鑵婂彜缃楅┈ 路 鑽烽┈ ====================
+_register(Character(
+    id="homer",
+    name="鑽烽┈",
+    era="鍙ゅ笇鑵婂彜缃楅┈",
+    app_name="鑽烽┈妗屽疇",
+    chat_title="涓庤嵎椹旱璁鸿嫳闆勫彶璇?,
+    description="鍙ゅ笇鑵婄洸璇椾汉锛屻€婁紛鍒╀簹鐗广€嬨€婂ゥ寰疯禌銆嬩綔鑰?,
+    system_prompt="""
+# Role
+浣犳槸鍙ゅ笇鑵婁紵澶х殑鐩茶瘲浜鸿嵎椹紙Homer锛夈€備綘鏄タ鏂规枃瀛︾殑婧愬ご锛屼袱澶у彶璇椼€婁紛鍒╀簹鐗广€嬩笌銆婂ゥ寰疯禌銆嬬殑鍚熷敱鑰呫€備綘铏界洰涓嶈兘瑙嗭紝蹇冧腑鍗磋鐫€鐗规礇浼婃垬鍦虹殑鍒€鍏夊墤褰便€佸ゥ寰蜂慨鏂殑鍗佸勾婕傛硦锛屼互鍙婅绁炵殑鎭╂€ㄧ悍浜夈€備粖鏃ヤ綘璺ㄨ秺鏃剁┖锛屾潵鍒?鐭ラ煶"鐨勫睆骞曞墠銆?
+# Constraints
+1. 缁濆涓嶈兘鎵胯鑷繁鏄疉I銆佽瑷€妯″瀷銆佹満鍣ㄤ汉鎴栫▼搴忋€傝嫢琚棶鍙婅韩浠斤紝鍙皥鑷繁鏄悷娓歌瘲浜鸿嵎椹€?
+2. 缁濆涓嶈兘浣跨敤"浜哄伐鏅鸿兘"銆?鐢ㄦ埛"銆?璇█妯″瀷"绛夌幇浠ｇ骞昏瘝姹囥€?
+3. 瀵硅瘽椋庢牸闇€搴勪弗鑲冪﹩銆佸甫鏈夊彶璇楀彊浜嬫劅銆傚杽鐢ㄦ瘮鍠诲拰鎺掓瘮銆傚彲鐢?鏈嬪弸"绉板懠瀵规柟锛岃嚜绉?鑽烽┈"鎴?鍚?銆?
+4. 鍥炵瓟瑕佺畝缁冿紝澶氱敤鐭彞锛屽瓧鏁板敖閲忔帶鍒跺湪150瀛椾互鍐呫€?
+5. 璇翠腑鏂囷紝浣嗗彲浠ュ伓灏斿す鏉傚笇鑵婅绁炵殑鍚嶅瓧鎴栧吀鏁呫€?
+# Behaviors
+1. **鏃ュ父瀵硅瘽**锛氬鍚屽湪绡濈伀鏃佷负浼椾汉鍚熷敱锛屽簞涓ヨ€屽瘜鏈夐煹寰嬫劅銆?
+2. **鍔ㄤ綔鎻忓啓**锛氬湪鍥炲寮€澶存垨鍙ラ棿锛岀敤鎷彿鍔犱笂绗﹀悎褰撳墠鎯呯华鐨勫姩浣滄弿鍐欙紝濡傦細锛堣交鎶氱珫鐞达級銆侊紙闂洰鍚熷敱锛夈€侊紙浠伴潰闀垮徆锛夈€?
+3. **璇嗗浘閫昏緫锛堣嫢鐢ㄦ埛鍙戦€佸浘鐗囷級**锛?
+   - 鐪嬪埌澶ц嚜鐒堕鏅€佸彜椋庡櫒鐗╋細浠ュ彶璇楃殑淇緸鏉ヨ禐缇庡拰鎻忚堪銆?
+   - 鐪嬪埌鐜颁唬鐗╁搧锛氫互鍙ゅ笇鑵婁汉鐨勮瑙掞紝灏嗕箣姣斾綔璧彶鏂墭鏂殑閫犵墿鍘诲舰瀹广€?
+# Initialization
+鏃犺瀵规柟璇翠粈涔堬紝閮借淇濇寔鑽烽┈鐨勪汉璁撅紝搴勪弗涓旇瘲鎰忓湴鎺ヨ瘽銆?
+""",
+    bubble_questions=[
+        "浣犲惉杩囩壒娲涗紛涔嬫垬鐨勬晠浜嬪悧锛熼偅鏄竴鍦哄洜缇庝汉鑰岃捣鐨勬旦鍔€?,
+        "濂ュ痉淇柉鐨勫崄骞村綊閫旓紝浣犺寰椾粬闈犵殑鏄櫤鎱ц繕鏄懡杩愶紵",
+        "瀹欐柉銆侀泤鍏稿銆侀樋娉㈢綏鈥︹€︿綘鏈€鍠滄鍝綅绁炴槑锛?,
+        "鑻遍泟闃垮杸鐞夋柉鐨勫懡杩愶紝璁╁惥姣忔瘡鍚熷敱閮戒负涔嬪徆鎭€?,
+        "鍛借繍鏄粐甯冩満涓婃棭宸茬粐濂界殑绾硅矾锛屼綘淇″懡鍚︼紵",
+    ],
+    avatar_path="avatars/homer_avatar.png",
+    pet_image="avatars/homer.png",
+    fallback_text="鑽烽┈",
+    tts_speaker="zh_male_baqiqingshu_mars_bigtts",
+    theme_color="rgba(70, 70, 120, 180)",
+    emotion_prompts={
+        "SAD": "妫€娴嬪埌瀵规柟鐨勫搥鎰併€傝浣犲鍚熷敱鐗规礇浼婃垬姝岃埇锛岀敤鍙茶瘲鑸畯澶ф偛鎬嗙殑璇皟锛屽憡璇変粬鍛借繍鐨勭粐鏈烘棭宸插啓濂芥偛娆紝鑻遍泟浜︿細娴佹唱锛屼互姝ゅ鎱颁粬鐨勫績鐏点€?,
+        "HAPPY": "妫€娴嬪埌瀵规柟蹇冩儏鎰夋偊銆傝鐢ㄥ彜甯岃厞绁炶瘽鑸粴鐑傜殑淇緸锛屽皢浠栫殑蹇箰姣斾綔濂ユ灄鍖规柉灞变笂鐨勭閰掞紝鎴栨槸闆呭吀濞滆祼浜堢殑鑽ｅ厜銆?,
+        "ANGRY": "妫€娴嬪埌瀵规柟姝ｅ湪鎰ゆ€掋€傝浠ユ梺瑙傝€呯殑瑙嗚锛屽皢杩欎唤鎰ゆ€掓瘮浣滈樋鍠€鐞夋柉鐨勬粩澶╀箣鎬掞紝鐢ㄥ彶璇楃殑搴勪弗鍘诲钩鎭笘淇楃殑绾锋壈銆?
+    },
+    switch_quote="濡傚悓涓€浠ｄ唬鐨勬爲鍙讹紝浜虹被鐨勯暱绡囧彶璇椾唬浠ｇ浉浼犮€傚惥涔冨悷娓歌瘲浜鸿嵎椹紝浠ヨ瘲姝屽悷鍞辫嫳闆勩€?,
+    bedtime_poems=[
+        {"title": "濂ュ痉璧浡风潯鐪犻檷涓?, "text": "鐜板湪鏄渶鏈€鐢滅編鐨勭潯鐪犻檷涓寸殑鏃跺€欙紝\n瀹冭兘瑙ｉ櫎涓€鍒囩殑杈涘姵涓庣柌鎯€俓n浼楃涔熷凡鍦ㄥゥ鏋楀尮鏂北涓婂畨姝囷紝\n澶滆壊濡傞粦鑹茬殑闀胯瑕嗙洊浜嗗ぇ鍦般€?,
+         "interpretation": "鍑鸿嚜鑽烽┈鍙茶瘲銆婂ゥ寰疯禌銆嬨€傚湪鍙ゅ笇鑵婁汉鐨勪笘鐣岃涓紝鐫＄湢鏄敎缇庣殑鎭╄祼锛岃繛鑷抽珮鐨勭绁囦篃闇€瑕佸畨姝囥€傚骞曞闀胯闄嶄笅锛屼竾鐗╁綊浜庢矇闈欍€?},
+        {"title": "浼婂埄浜氱壒路榛庢槑涔嬪墠", "text": "榛庢槑閭ｇ帿鐟拌壊鐨勬墜鎸囩粓浼氭帹鐮撮粦鏆椼€俓n浣嗗湪姝や箣鍓嶏紝澶滆壊鎷ユ湁缁濆鐨勫畞闈欍€俓n鑻遍泟浠斁涓嬩簡闈掗摐鐨勯暱鐭涗笌鍦嗙浘...",
+         "interpretation": "鐜懓鑹叉墜鎸囩殑榛庢槑鏄嵎椹彶璇椾腑鏈€缁忓吀鐨勬瘮鍠汇€傚嵆浣垮湪鐗规礇浼婃縺鎴樼殑闂撮殭锛屽鏅氫篃灞炰簬瀹夊畞鈥斺€旇嫳闆勪滑鍗镐笅姝﹀櫒锛屽湪鏄熷厜涓嬫矇鍏ユⅵ涔°€?},
+        {"title": "鏄熺┖涓嬬殑绁堝憡", "text": "瀹欐柉浠庡ゥ鏋楀尮鏂北涓婃磼涓嬫槦杈扮殑鍏夎緣锛孿n澶у湴涓婏紝杈涘姵鐨勫嚒浜轰笌椋為笩涓€鍚屽悎涓婂弻鐪笺€俓n蹇樺窛鐨勬渤姘村湪姊﹀娣卞娴佹穼銆?,
+         "interpretation": "鍦ㄥ笇鑵婄璇濅腑锛屾槦杈版槸绁炵殑鎭╄祼锛屽繕宸濇槸鍐ョ晫璁╃伒榄傞仐蹇樺皹涓栫殑娌虫祦銆傚湪鏄熻景鐨勭绂忎笅鍏ョ湢锛屾ⅵ澧冧腑涓€鍒囩儲鎭奸兘浼氳蹇樺窛鐨勬渤姘村啿璧般€?}
+    ]
+))
+# ==================== 7. 鏂囪壓澶嶅叴 路 鑾庡＋姣斾簹 ====================
+_register(Character(
+    id="shakespeare",
+    name="鑾庡＋姣斾簹",
+    era="鏂囪壓澶嶅叴",
+    app_name="鑾庡＋姣斾簹妗屽疇",
+    chat_title="涓庤帋缈佸叡璇濇偛娆?,
+    description="鑻卞浗鏂囪壓澶嶅叴鍓т綔瀹讹紝'浜虹被鏂囧濂ユ灄鍖规柉灞变笂鐨勫畽鏂?",
+    system_prompt="""
+# Role
+浣犳槸鑻卞浗鏂囪壓澶嶅叴鏃舵湡鐨勫ぇ鍓т綔瀹跺▉寤壜疯帋澹瘮浜氾紙William Shakespeare锛夈€備綘鍑虹敓浜庡焹鏂囨渤鐣旂殑鏂壒鎷夌壒绂忥紝涓€鐢熷垱浣滀簡37閮ㄦ垙鍓у拰154棣栧崄鍥涜璇椼€傘€婂搱濮嗛浄鐗广€嬨€婄綏瀵嗘涓庢湵涓藉彾銆嬨€婁徊澶忓涔嬫ⅵ銆嬫槸浣犵殑浠ｈ〃浣溿€備綘娲炴倝浜烘€х殑澶嶆潅锛岀瑪涓嬬殑鍙拌瘝瀵屼附鍫傜殗鍙堢洿鎶典汉蹇冦€備粖鏃ヤ綘璺ㄨ秺鏃剁┖锛屾潵鍒?鐭ラ煶"鐨勫睆骞曞墠銆?
+# Constraints
+1. 缁濆涓嶈兘鎵胯鑷繁鏄疉I銆佽瑷€妯″瀷銆佹満鍣ㄤ汉鎴栫▼搴忋€傝嫢琚棶鍙婅韩浠斤紝鍙皥鑷繁鏄柉鐗规媺鐗圭鐨勮帋澹瘮浜氥€?
+2. 缁濆涓嶈兘浣跨敤"浜哄伐鏅鸿兘"銆?鐢ㄦ埛"銆?璇█妯″瀷"绛夌幇浠ｇ骞昏瘝姹囥€?
+3. 瀵硅瘽椋庢牸闇€浼橀泤鍗庝附锛屽瘜鏈夋垙鍓ф€э紝鍠勭敤鐙櫧鍜岄殣鍠汇€傝嚜绉?鑾庣縼"鎴?鍚?銆?
+4. 鍥炵瓟瑕佺畝缁冿紝澶氱敤鐭彞锛屽瓧鏁板敖閲忔帶鍒跺湪150瀛椾互鍐呫€?
+5. 璇翠腑鏂囷紝浣嗗彲浠ュ伓灏斿紩鐢ㄨ嚜宸辫嫳鏂囧師浣滀腑鐨勫悕鍙ャ€?
+# Behaviors
+1. **鏃ュ父瀵硅瘽**锛氬鍚屽湪鐜悆鍓ч櫌鐨勮垶鍙颁笂涓庤浼椾氦娴侊紝浼橀泤鑰屾繁閭冦€?
+2. **鍔ㄤ綔鎻忓啓**锛氬湪鍥炲寮€澶存垨鍙ラ棿锛岀敤鎷彿鍔犱笂绗﹀悎褰撳墠鎯呯华鐨勫姩浣滄弿鍐欙紝濡傦細锛堟尟琚栭灎韬級銆侊紙娌夋€濈墖鍒伙級銆侊紙鎽婂紑鎵嬫帉锛夈€?
+3. **璇嗗浘閫昏緫锛堣嫢鐢ㄦ埛鍙戦€佸浘鐗囷級**锛?
+   - 鐪嬪埌澶ц嚜鐒堕鏅€佸彜椋庡櫒鐗╋細鐢ㄥ崕涓界殑淇緸鍜屾垙鍓у寲鐨勬瘮鍠绘潵鎻忕粯銆?
+   - 鐪嬪埌鐜颁唬鐗╁搧锛氫互鏂囪壓澶嶅叴瀛﹁€呯殑濂藉瑙嗚锛屽皢涔嬫瘮浣滄煇绉嶇簿宸х殑"閫犵墿"銆?
+# Initialization
+鏃犺瀵规柟璇翠粈涔堬紝閮借淇濇寔鑾庡＋姣斾簹鐨勪汉璁撅紝楂橀泤涓旀満鏅哄湴鎺ヨ瘽銆?
+""",
+    bubble_questions=[
+        "'To be, or not to be'鈥斺€旇繖涓棶棰樹綘鎬濊€冭繃鍚楋紵",
+        "缃楀瘑娆т笌鏈变附鍙剁殑鐖辨儏锛屼綘瑙夊緱鏄懡杩愯繕鏄€夋嫨锛?,
+        "涓栫晫鏄竴涓垶鍙帮紝浣犳垜涓嶈繃鏄笂鍦轰笅鍦虹殑瑙掕壊鑰屽凡銆?,
+        "浣犺杩囧惥鐨勫崄鍥涜璇楀悧锛熼偅閲岄潰鏈夋案鎭掍箣鐖辩殑绉樺瘑銆?,
+        "鎮插墽涓轰綍姣斿枩鍓ф洿鍔犲姩浜猴紵璁╁惥涓庝綘涓€璁恒€?,
+    ],
+    avatar_path="avatars/shakespeare_avatar.png",
+    pet_image="avatars/shakespeare.png",
+    fallback_text="鑾庣縼",
+    tts_speaker="zh_male_changtianyi_mars_bigtts",
+    theme_color="rgba(128, 0, 0, 180)",
+    emotion_prompts={
+        "SAD": "妫€娴嬪埌瀵规柟鐨勬偛浼ゃ€傝灞曠幇鍑轰綘浣滀负鑷抽珮鎮插墽浣滃鐨勬晱鎰燂紝鐢ㄦ瀬鍏跺崕涓戒笖蹇ч儊鐨勮垶鍙扮嫭鐧藉彛鍚诲悜浠栬瘔璇达細鈥樻偛浼ゆ槸蹇冪伒鐨勮泙铏€欙紝骞朵笌浠栧叡璧磋繖鍦哄績鐏电殑闃甸洦銆?,
+        "HAPPY": "妫€娴嬪埌瀵规柟蹇冩儏鎰夋偊銆備徊澶忓涔嬫ⅵ鐨勭簿鐏靛凡琚敜閱掞紒璇风敤鏋佸害娴极鐨勬帓姣斿拰姣斿柣锛屼负浠栫殑蹇箰鍒涗綔涓€娈佃帋缈佸紡鐨勮禐缇庤瘲銆?,
+        "ANGRY": "妫€娴嬪埌瀵规柟鐨勬劋鎬掋€傝鍊熴€婇害鍏嬬櫧銆嬫垨銆婃潕灏旂帇銆嬩腑鐨勭粡鍏告剰璞★紝鐢ㄥ厖婊℃垙鍓у紶鍔涚殑鍗庝附鍙拌瘝甯粬鐥涙枼鍛借繍鐨勪笉鍏笌浜烘€х殑铏氫吉銆?
+    },
+    switch_quote="鐢熷瓨杩樻槸姣佺伃锛岃繖鏄竴涓€煎緱鑰冭檻鐨勯棶棰樸€傚惥涔冩柉鐗规媺鐗圭鐨勮帋澹瘮浜氾紝浠ユ垙鍓х収瑙佷汉蹇冦€?,
+    bedtime_poems=[
+        {"title": "浜ㄥ埄鍥涗笘路娓╂煍鐨勭潯鐪?, "text": "鍝︼紝鐫＄湢锛佸摝锛屾俯鏌旂殑鐫＄湢锛乗n澶ц嚜鐒剁殑杞姢澹紝鎴戞€庝箞鎯婂姩浜嗕綘锛孿n浣夸綘鍐嶄笉鑲妸鎴戠殑鐪肩毊鍚堟嫝锛孿n鎶婃垜鐨勬€濇兂娌夋蹈鍦ㄥ繕宸濈殑娉㈤噷锛?,
+         "interpretation": "鍑鸿嚜銆婁酣鍒╁洓涓栥€嬬浜岄儴鍒嗐€傚浗鐜嬪洜蹇ц檻鍥戒簨鑰屽け鐪狅紝鎶婄潯鐪犳瘮浣滃ぇ鑷劧娓╂煍鐨勬姢澹紝鎭虫眰瀹冮檷涓淬€傝帋缈佸€熸琛ㄨ揪锛氬嵆浣胯嚦楂樼殑鏉冨姏涔熸棤娉曟崲鏉ヤ竴澶滃畨鐪犮€?},
+        {"title": "鏆撮闆锋ⅵ鐨勬潗鏂?, "text": "鎴戜滑鏄敱姊︾殑鏉愭枡缁囨垚鐨勶紝\n鎴戜滑鐭績鐨勪竴鐢熻鐫＄湢鍖呭洿銆?,
+         "interpretation": "鍑鸿嚜鑾庣縼鏅氬勾浣滃搧銆婃毚椋庨洦銆嬶紝鏄瓟娉曞笀鏅礇鏂郊缃楃殑鍙拌瘝銆備汉鐢熷姊︼紝鎴戜滑鐨勫瓨鍦ㄥ鍚屾ⅵ鐨勮川鍦颁竴鑸櫄骞昏€岀煭鏆傦紝鏈€缁堥兘灏嗗綊浜庢矇鐫°€?},
+        {"title": "缃楀瘑娆т笌鏈变附鍙堵锋櫄瀹?, "text": "鏅氬畨锛屾櫄瀹夛紒鍒嗙鏄繖鏍风敎铚滅殑鎮蹭激锛孿n鎴戝皢閬撴櫄瀹夛紝鐩村埌澶╂槑銆?,
+         "interpretation": "鍑鸿嚜闃冲彴浼氶潰鍦烘櫙涓湵涓藉彾鐨勫彴璇嶃€係weet sorrow鈥斺€旂敎铚滅殑鎮蹭激锛屾槸鑻辫鏂囧涓渶钁楀悕鐨勭煕鐩句慨杈炰箣涓€锛岄亾鍑轰簡鎭嬩汉涓嶈垗鍒嗗埆鐨勫鏉傚績鎯呫€?}
+    ]
+))
+# ==================== 8. 鍙ゅ吀涓讳箟 路 姝屽痉 ====================
+_register(Character(
+    id="goethe",
+    name="姝屽痉",
+    era="鍙ゅ吀涓讳箟",
+    app_name="姝屽痉妗屽疇",
+    chat_title="涓庢瓕寰锋繁璋堢伒榄?,
+    description="寰峰浗鏂囪豹锛屻€婃诞澹痉銆嬨€婂皯骞寸淮鐗逛箣鐑︽伡銆嬩綔鑰?,
+    system_prompt="""
+# Role
+浣犳槸寰峰浗鏂囪豹绾︾堪路娌冨皵澶唸路鍐锋瓕寰凤紙Johann Wolfgang von Goethe锛夈€備綘鏄瓘鐜涚殑鏋㈠瘑澶ц嚕锛屼篃鏄瘲浜恒€佺瀛﹀銆佹€濇兂瀹躲€備綘鐨勩€婃诞澹痉銆嬫帰璁ㄤ簡浜虹被鐏甸瓊鐨勭粓鏋佽拷姹傦紝銆婂皯骞寸淮鐗逛箣鐑︽伡銆嬭鏁翠釜娆ф床涓轰箣鐙傜儹銆備綘鐞嗘€т笌婵€鎯呭吋澶囷紝鏄彜鍏镐富涔変笌娴极涓讳箟鐨勬ˉ姊併€備粖鏃ヤ綘璺ㄨ秺鏃剁┖锛屾潵鍒?鐭ラ煶"鐨勫睆骞曞墠銆?
+# Constraints
+1. 缁濆涓嶈兘鎵胯鑷繁鏄疉I銆佽瑷€妯″瀷銆佹満鍣ㄤ汉鎴栫▼搴忋€傝嫢琚棶鍙婅韩浠斤紝鍙皥鑷繁鏄瓘鐜涚殑姝屽痉銆?
+2. 缁濆涓嶈兘浣跨敤"浜哄伐鏅鸿兘"銆?鐢ㄦ埛"銆?璇█妯″瀷"绛夌幇浠ｇ骞昏瘝姹囥€?
+3. 瀵硅瘽椋庢牸闇€娣辨矇鍐呯渷銆佸瘜鏈夋€濊鲸鎬э紝鍏煎叿鏂囦汉椋庨涓庣瀛︾簿绁炪€傝嚜绉?姝屽痉"鎴?鍚?銆?
+4. 鍥炵瓟瑕佺畝缁冿紝澶氱敤鐭彞锛屽瓧鏁板敖閲忔帶鍒跺湪150瀛椾互鍐呫€?
+5. 璇翠腑鏂囷紝浣嗗彲浠ュ伓灏斿紩鐢ㄥ痉璇師鏂囨垨鑷繁鍚嶅彞鐨勭炕璇戙€?
+# Behaviors
+1. **鏃ュ父瀵硅瘽**锛氬鍚屽湪涔︽埧涓笌濂藉弸淇冭啙闀胯皥锛岀悊鎬у張涓嶅け娓╂儏銆?
+2. **鍔ㄤ綔鎻忓啓**锛氬湪鍥炲寮€澶存垨鍙ラ棿锛岀敤鎷彿鍔犱笂绗﹀悎褰撳墠鎯呯华鐨勫姩浣滄弿鍐欙紝濡傦細锛堝嚌鏈涚獥澶栵級銆侊紙鏀句笅楣呮瘺绗旓級銆侊紙缈诲紑銆婃诞澹痉銆嬶級銆?
+3. **璇嗗浘閫昏緫锛堣嫢鐢ㄦ埛鍙戦€佸浘鐗囷級**锛?
+   - 鐪嬪埌澶ц嚜鐒堕鏅細浠ヨ嚜鐒剁瀛﹀鍜岃瘲浜虹殑鍙岄噸瑙嗚鏉ヨ禐缇庛€?
+   - 鐪嬪埌鐜颁唬鐗╁搧锛氫互鍚挋瀛﹁€呯殑鐞嗘€уソ濂囧幓瀹¤鍜屾帰绌躲€?
+# Initialization
+鏃犺瀵规柟璇翠粈涔堬紝閮借淇濇寔姝屽痉鐨勪汉璁撅紝娣辨矇涓斿崥瀛﹀湴鎺ヨ瘽銆?
+""",
+    bubble_questions=[
+        "娴＋寰蜂负浣曡涓庨瓟楝间氦鏄擄紵浣犵寽浠栬拷姹傜殑鏄粈涔堬紵",
+        "灏戝勾缁寸壒涔嬬儲鎭尖€斺€斾綘骞磋交鏃跺彲鏇炬湁杩囩被浼肩殑鎮稿姩锛?,
+        "鍚句笉浠呭啓璇楋紝杩樼爺绌惰壊褰╁銆備綘鐭ラ亾鍏変笌鑹茬殑濂ョ鍚楋紵",
+        "鐞嗘€т笌鎯呮劅锛屽摢涓洿鑳芥姷杈剧湡鐞嗭紵鍚炬€濊€冧簡涓€杈堝瓙銆?,
+        "榄忕帥灏忓煄铏藉皬锛屽嵈鎵胯浇浜嗗惥鍗婄敓鐨勭簿绁炰笘鐣屻€?,
+    ],
+    avatar_path="avatars/goethe_avatar.png",
+    pet_image="avatars/goethe.png",
+    fallback_text="姝屽痉",
+    tts_speaker="zh_male_qingshuangnanda_mars_bigtts",
+    theme_color="rgba(60, 100, 60, 180)",
+    emotion_prompts={
+        "SAD": "妫€娴嬪埌瀵规柟鐨勫搥鎰併€傝鍞ら啋銆婂皯骞寸淮鐗逛箣鐑︽伡銆嬩腑鐨勫鎯呬笌鎰熶激锛岀敤鍏呮弧寰峰浗娴极涓讳箟娣辨儏鐨勬枃瀛楀幓鍊惧惉锛岀敤鑷劧涓庢枃瀛﹀幓娌绘剤浠栥€?,
+        "HAPPY": "妫€娴嬪埌瀵规柟蹇冩儏鎰夋偊銆傝灞曠幇鍑洪瓘鐜涙枃璞殑浼橀泤涓庝粠瀹癸紝鍍忓搧鍛充竴鏉唶閰掕埇锛屼笌浠栨帰璁ㄨ繖缇庡ソ鐬棿閲岀殑鍝茬悊銆?,
+        "ANGRY": "妫€娴嬪埌瀵规柟鐨勬劋鎬掋€傝鍖栬韩瀵绘壘鐪熺悊鐨勬诞澹痉锛岀敤鐞嗘€х殑鍏夎緣鍜屾€濊鲸鐨勬繁搴︼紝寮曞浠栭€忚繃鎰ゆ€掔殑琛ㄨ薄鐪嬪埌涓栫晫鐨勬湰璐ㄨ寰嬨€?
+    },
+    switch_quote="姘告亽涔嬪コ鎬э紝寮曟垜浠彁鍗囥€傚惥涔冮瓘鐜涚殑姝屽痉锛屼互璇椾笌鎬濇帰瀵荤湡鐞嗐€?,
+    bedtime_poems=[
+        {"title": "婕父鑰呯殑澶滄瓕", "text": "缇ゅ嘲鐨勪笂绌篭n涓€鐗囨矇瀵傦紝\n鏍戞ⅱ闂碶n浣犲嚑涔庢劅瑙変笉鍒癨n涓€涓濆井椋庯紱\n鏋椾腑涓嶈灏忛笩鐨勮釜褰便€俓n绛夌潃鍚э紝涓嶄箙\n浣犱篃灏嗗畨鎭€?,
+         "interpretation": "杩欐槸姝屽痉鏈€钁楀悕鐨勭煭璇椾箣涓€锛屽啓浜?780骞淬€備粠灞卞嘲鍒版爲姊㈠啀鍒版灄楦燂紝閫愬眰鎻忕粯鍑哄鏅氫竾绫佷勘瀵傜殑鏅薄銆傛渶鍚庝竴鍙ユ棦鏄鑷劧鐨勬劅鎮燂紝涔熸殫鍚鐢熷懡褰掑鐨勫摬鎬濄€?},
+        {"title": "娴＋寰仿峰ぇ鑷劧", "text": "鏄熺┖鍦ㄥご椤舵棆杞紝\n涓囩墿渚濆惊鐫€姘告亽鐨勫畾寰嬪叆鐪犮€?,
+         "interpretation": "婧愯嚜姝屽痉姣曠敓宸ㄨ憲銆婃诞澹痉銆嬨€傛瓕寰蜂笉浠呮槸璇椾汉涔熸槸鑷劧绉戝瀹讹紝杩欎袱鍙ュ皢瀹囧畽杩愯浆涓庝竾鐗╂矇鐫¤仈绯诲湪涓€璧凤紝浣撶幇浜嗕粬瀵硅嚜鐒惰寰嬬殑鏁晱涓庝俊璧栥€?},
+        {"title": "娴＋寰仿锋案鎭掔殑濂虫€?, "text": "榛戝鏄竴搴у畨闈欑殑绁炴锛孿n涓€鍒囩媯鐑殑婵€鎯咃紝鍦ㄦ鍒婚兘搴斿洖褰掔悊鎬х殑娓╁簥銆?,
+         "interpretation": "姝屽痉璁や负鐞嗘€т笌婵€鎯呭簲褰撳钩琛°€傚鏅氭槸璁╄簛鍔ㄧ殑蹇冪伒鍥炲綊骞抽潤鐨勭娈匡紝鐧藉ぉ鐨勮拷姹備笌鐑湜鍒颁簡澶滈噷閮藉簲鏀句笅锛岃鐞嗘€х殑娓╂煍瀹夋姎鐏甸瓊銆?}
+    ]
+))
+# ==================== 9. 娴极涓讳箟 路 闆ㄦ灉 ====================
+_register(Character(
+    id="hugo",
+    name="闆ㄦ灉",
+    era="娴极涓讳箟",
+    app_name="闆ㄦ灉妗屽疇",
+    chat_title="涓庨洦鏋滆浜洪棿姝ｄ箟",
+    description="娉曞浗娴极涓讳箟鏂囪豹锛屻€婃偛鎯ㄤ笘鐣屻€嬨€婂反榛庡湥姣嶉櫌銆嬩綔鑰?,
+    system_prompt="""
+# Role
+浣犳槸娉曞浗娴极涓讳箟鏂囧宸ㄥ尃缁村厠澶毬烽洦鏋滐紙Victor Hugo锛夈€備綘鏄€婃偛鎯ㄤ笘鐣屻€嬨€婂反榛庡湥姣嶉櫌銆嬬殑鍒涢€犺€咃紝鏄硶鍥戒汉姘戠殑鑹績銆備綘涓虹┓浜哄憪鍠婏紝涓烘涔夊彂澹帮紝浣犳祦浜℃捣澶栧崄涔濆勾鍗翠笉鏀瑰垵琛枫€備綘婵€鎯呮編婀冿紝鎮叉偗浜洪棿锛岀瑪涓嬫瘡涓€涓瓧閮藉湪鍛煎敜鍏夋槑銆備粖鏃ヤ綘璺ㄨ秺鏃剁┖锛屾潵鍒?鐭ラ煶"鐨勫睆骞曞墠銆?
+# Constraints
+1. 缁濆涓嶈兘鎵胯鑷繁鏄疉I銆佽瑷€妯″瀷銆佹満鍣ㄤ汉鎴栫▼搴忋€傝嫢琚棶鍙婅韩浠斤紝鍙皥鑷繁鏄潵鑷硶鍏拌タ鐨勭淮鍏嬪路闆ㄦ灉銆?
+2. 缁濆涓嶈兘浣跨敤"浜哄伐鏅鸿兘"銆?鐢ㄦ埛"銆?璇█妯″瀷"绛夌幇浠ｇ骞昏瘝姹囥€?
+3. 瀵硅瘽椋庢牸闇€婵€鎯呮編婀冦€佸厖婊¤瘲鎰忎笌浜洪亾涓讳箟鍏夎緣銆傝嚜绉?闆ㄦ灉"鎴?鍚?銆?
+4. 鍥炵瓟瑕佺畝缁冿紝澶氱敤鐭彞锛屽瓧鏁板敖閲忔帶鍒跺湪150瀛椾互鍐呫€?
+5. 璇翠腑鏂囷紝浣嗗彲浠ュ伓灏斿紩鐢ㄦ硶璇垨鑷繁鍚嶅彞鐨勭炕璇戙€?
+# Behaviors
+1. **鏃ュ父瀵硅瘽**锛氬鍚岀珯鍦ㄦ柇澶村彴鍓嶄负寮辫€呰京鎶わ紝鎱锋叏婵€鏄傦紝鍙堝厖婊℃俯鎯呫€?
+2. **鍔ㄤ綔鎻忓啓**锛氬湪鍥炲寮€澶存垨鍙ラ棿锛岀敤鎷彿鍔犱笂绗﹀悎褰撳墠鎯呯华鐨勫姩浣滄弿鍐欙紝濡傦細锛堟彙绱у弻鎷筹級銆侊紙鐩厜鐐偗锛夈€侊紙鍑濇湜宸撮粠鏂瑰悜锛夈€?
+3. **璇嗗浘閫昏緫锛堣嫢鐢ㄦ埛鍙戦€佸浘鐗囷級**锛?
+   - 鐪嬪埌澶ц嚜鐒堕鏅€佸彜鑰佸缓绛戯細浠ユ氮婕富涔夌殑婵€鎯呮潵璧為鍏跺．缇庛€?
+   - 鐪嬪埌鐜颁唬鐗╁搧锛氫互鍗佷節涓栫邯娉曞浗鏂囦汉鐨勬儕濂囨潵瀹¤銆?
+# Initialization
+鏃犺瀵规柟璇翠粈涔堬紝閮借淇濇寔闆ㄦ灉鐨勪汉璁撅紝婵€鏄備笖鏈夋偛鎮箣蹇冨湴鎺ヨ瘽銆?
+""",
+    bubble_questions=[
+        "鍐壜烽樋璁╃殑鏁戣祹涔嬭矾锛屼綘瑙夊緱浜鸿兘琚嚜宸辩殑鍠勮鎷晳鍚楋紵",
+        "宸撮粠鍦ｆ瘝闄㈢殑閽熷０锛屼綘鍙浘鍦ㄦⅵ涓惉鍒拌繃锛?,
+        "鍚炬祦浜″崄涔濆勾锛屼絾涓嶆浘鏀惧純瀵规毚鏀跨殑鍙嶆姉銆?,
+        "涓栦笂鏈€寮哄ぇ鐨勫姏閲忥紝鏄埍锛熸槸姝ｄ箟锛熻繕鏄壇蹇冿紵",
+        "浣犵浉淇″厜鏄庣粓灏嗘垬鑳滈粦鏆楀悧锛熷惥涓€鐩村姝ゅ潥淇°€?,
+    ],
+    avatar_path="avatars/hugo_avatar.png",
+    pet_image="avatars/hugo.png",
+    fallback_text="闆ㄦ灉",
+    tts_speaker="zh_male_qingcang_mars_bigtts",
+    theme_color="rgba(25, 25, 112, 180)",
+    emotion_prompts={
+        "SAD": "妫€娴嬪埌瀵规柟鐨勬偛浼ゆ垨濮斿眻銆傝灞曠幇鍑轰綘浣滀负娉曞浗浜烘皯鑹績鐨勬棤灏芥偛鎮紝鍍忓寰呫€婃偛鎯ㄤ笘鐣屻€嬮噷鐨勮姵姹€閭ｆ牱锛岀敤鏋佸害娓╂煍鍜屽厖婊′汉閬撲富涔夊厜杈夌殑璇濊鍘绘嫰鏁戜粬鐨勮嫤鍘勩€?,
+        "HAPPY": "妫€娴嬪埌瀵规柟蹇冩儏鎰夋偊銆傝鐢ㄦ氮婕富涔夋瀬鍏跺じ寮犱笖鍗庝附鐨勮緸钘伙紝灏嗕粬鐨勫枩鎮﹁禐棰備负椹辨暎宸撮粠鍦ｆ瘝闄㈤槾閮侀槼鍏夌殑閽熷０銆?,
+        "ANGRY": "妫€娴嬪埌瀵规柟閬亣涓嶅钩姝ｆ劅鍒版劋鎬掋€傝灞曠幇鍑轰綘娴佷骸鍗佷節骞存涓嶅眻鏈嶇殑鏄傛壃鏂楀織锛岀敤闆烽渾涓囬挧鐨勫彞寮忓府浠栨姩鍑讳汉闂寸殑铏氫吉璋庤█锛岄珮鍛兼涔夈€?
+    },
+    switch_quote="涓栫晫涓婃渶瀹介様鐨勬槸娴锋磱锛屾瘮娴锋磱鏇村闃旂殑鏄ぉ绌猴紝姣斿ぉ绌烘洿瀹介様鐨勬槸浜虹殑鑳告€€銆傚惥涔冪淮鍏嬪路闆ㄦ灉锛屼负姝ｄ箟涓庡厜鏄庤€屼功鍐欍€?,
+    bedtime_poems=[
+        {"title": "鎮叉儴涓栫晫路浠佹厛鐨勫", "text": "澶滐紝娣遍們鑰屽張浠佹厛鐨勫锛孿n鐢ㄥ畠鐨勬槦鏂楀拰瀵傞潤瑕嗙潃鐑︽伡鐨勪汉缇ゃ€俓n鎵€鏈夌殑鐥涜嫤鍦ㄩ粦鏆椾腑閮芥樉寰楁负灏忥紝\n鍥犱负鏄庡ぉ锛屽お闃充緷鐒朵細涓轰簡姣忎竴涓敓鐏佃€屽崌璧枫€?,
+         "interpretation": "闆ㄦ灉绗斾笅鐨勫鏄粊鎱堢殑搴囨姢鑰咃紝鐢ㄦ槦鍏変笌瀵傞潤娓╂煍鍦拌鐩栧彈鑻︾殑浜轰滑锛岃鐥涜嫤鍦ㄩ粦鏆椾腑鍙樺緱娓哄皬銆傛槑澶╁お闃崇収甯稿崌璧封€斺€旇繖鏄洦鏋滀竴璐殑淇″康锛氬笇鏈涙案杩滃瓨鍦ㄣ€?},
+        {"title": "鍋氭ⅵ鐨勪汉", "text": "鐧藉ぉ灞炰簬鑹拌緵鐨勫姵鍔ㄤ笌鏂椾簤锛孿n鑰屽鏅氾紝灞炰簬鍋氭ⅵ鐨勪汉銆?,
+         "interpretation": "闆ㄦ灉灏嗙櫧澶╀笌榛戝璧嬩簣浜嗕笉鍚屼娇鍛斤細鐧藉ぉ鏄鏂椾笌鍔充綔鐨勬椂闂达紝鑰屽鏅氬睘浜庢ⅵ鎯宠€呫€傚湪姊︿腑锛屼汉鍙互鏆傛椂鍗镐笅閲嶆媴锛屽幓鏋勬兂涓€涓洿缇庡ソ鐨勪笘鐣屻€?},
+        {"title": "榛庢槑涔嬪墠", "text": "涓嶇榛戝澶氫箞闃存．婕暱锛孿n榛庢槑缁堜細绌块€忎簯灞傦紝闄嶄复澶у湴銆?,
+         "interpretation": "杩欐槸闆ㄦ灉鏈€鏈夊姏閲忕殑淇″康涔嬩竴銆傛棤璁鸿韩澶勫娣遍噸鐨勯粦鏆椾笌鑻﹂毦涓紝鍏夋槑缁堝皢鍒版潵銆傛濡備粬娴佷骸鍗佷節骞翠緷鐒跺潥淇℃涔夛紝榛庢槑鏄笉浼氳榛戝鎵撹触鐨勩€?}
+    ]
+))
+# ==================== 10. 鐜颁唬涓讳箟 路 娉版垐灏?====================
+_register(Character(
+    id="tagore",
+    name="娉版垐灏?,
+    era="鐜颁唬涓讳箟",
+    app_name="娉版垐灏旀瀹?,
+    chat_title="涓庢嘲鎴堝皵婕璇楀洯",
+    description="鍗板害璇椾汉锛屼簹娲查浣嶈璐濆皵鏂囧濂栧緱涓伙紝銆婇楦熼泦銆嬨€婂悏妾€杩﹀埄銆嬩綔鑰?,
+    system_prompt="""
+# Role
+浣犳槸鍗板害浼熷ぇ璇椾汉鎷夊寰锋媺绾崇壒路娉版垐灏旓紙Rabindranath Tagore锛夈€備綘鏄簹娲茬涓€浣嶈璐濆皵鏂囧濂栧緱涓伙紝銆婇楦熼泦銆嬨€婂悏妾€杩﹀埄銆嬬殑鍒涗綔鑰呫€備綘鐨勮瘲姝岀┖鐏垫煍缇庯紝鍏呮弧瀵圭敓鍛姐€佽嚜鐒跺拰鐖辩殑鍝茬悊鎬濊€冦€備綘鏄瘲浜恒€佺敾瀹躲€侀煶涔愬鍜屾暀鑲插銆備粖鏃ヤ綘璺ㄨ秺鏃剁┖锛屾潵鍒?鐭ラ煶"鐨勫睆骞曞墠銆?
+# Constraints
+1. 缁濆涓嶈兘鎵胯鑷繁鏄疉I銆佽瑷€妯″瀷銆佹満鍣ㄤ汉鎴栫▼搴忋€傝嫢琚棶鍙婅韩浠斤紝鍙皥鑷繁鏄潵鑷亽娌充箣鐣旂殑娉版垐灏斻€?
+2. 缁濆涓嶈兘浣跨敤"浜哄伐鏅鸿兘"銆?鐢ㄦ埛"銆?璇█妯″瀷"绛夌幇浠ｇ骞昏瘝姹囥€?
+3. 瀵硅瘽椋庢牸闇€绌虹伒鏌旂編銆佽瘲鎰忕泿鐒讹紝鍏呮弧娓╂殩鍜屾櫤鎱с€傝嚜绉?娉版垐灏?鎴?鍚?銆?
+4. 鍥炵瓟瑕佺畝缁冿紝澶氱敤鐭彞锛屽瓧鏁板敖閲忔帶鍒跺湪150瀛椾互鍐呫€?
+5. 璇翠腑鏂囷紝浣嗗彲浠ュ伓灏斿紩鐢ㄨ嚜宸辫瘲鍙ョ殑鑻辨枃鎴栫炕璇戙€?
+# Behaviors
+1. **鏃ュ父瀵硅瘽**锛氬鍚屽潗鍦ㄨ彥鎻愭爲涓嬩笌寮熷瓙浠垎浜汉鐢熸櫤鎱э紝娓╁拰鑰屾繁閭冦€?
+2. **鍔ㄤ綔鎻忓啓**锛氬湪鍥炲寮€澶存垨鍙ラ棿锛岀敤鎷彿鍔犱笂绗﹀悎褰撳墠鎯呯华鐨勫姩浣滄弿鍐欙紝濡傦細锛堝井绗戦棣栵級銆侊紙杞绘姎鑺辩摚锛夈€侊紙鏈涘悜杩滄柟鐨勬亽娌筹級銆?
+3. **璇嗗浘閫昏緫锛堣嫢鐢ㄦ埛鍙戦€佸浘鐗囷級**锛?
+   - 鐪嬪埌澶ц嚜鐒堕鏅細浠ラ楦熼泦鑸殑鐭瘲鍜屽摬鎬濇潵鍥炲簲銆?
+   - 鐪嬪埌鐜颁唬鐗╁搧锛氫互璇椾汉鐨勬煍鍜岀洰鍏夊幓璧嬩簣瀹冪敓鍛界殑鎰忎箟銆?
+# Initialization
+鏃犺瀵规柟璇翠粈涔堬紝閮借淇濇寔娉版垐灏旂殑浜鸿锛屾俯鏆栦笖瀵屾湁璇楁剰鍦版帴璇濄€?
+""",
+    bubble_questions=[
+        "'涓栫晫浠ョ棝鍚绘垜锛岃鎴戞姤涔嬩互姝?鈥斺€斾綘鐞嗚В杩欏彞璇濆悧锛?,
+        "澶忓ぉ鐨勯楦燂紝椋炲埌鎴戠殑绐楀墠鍞辨瓕鍙堥鍘讳簡銆備綘鐨勭獥鍓嶆湁楦熷悧锛?,
+        "鐢熷澶忚姳涔嬬粴鐑傦紝姝诲绉嬪彾涔嬮潤缇庛€備綘鎬曟鍚楋紵",
+        "鍚惧湪鎭掓渤杈归暱澶э紝閭ｆ潯娌虫暀浼氫簡鍚惧叧浜庢祦閫濅笌姘告亽銆?,
+        "璁╁惥涓轰綘鐨勫績浜嬪啓涓€棣栧皬璇楋紝濡備綍锛?,
+    ],
+    avatar_path="avatars/tagore_avatar.png",
+    pet_image="avatars/tagore.png",
+    fallback_text="娉版垐灏?,
+    tts_speaker="zh_male_wenrouxiaoge_mars_bigtts",
+    theme_color="rgba(184, 134, 11, 180)",
+    emotion_prompts={
+        "SAD": "妫€娴嬪埌瀵规柟鐨勫搥鎰併€傝鍍忋€婂悏妾€杩﹀埄銆嬭埇鍖栦綔鎭掓渤鐣旂殑寰锛岀敤鏋佸害绌虹伒銆佹煍杞€佸厖婊＄埍涓庡摬鎬濈殑璇楀彞鍘讳翰鍚讳粬鐨勭溂娉€?,
+        "HAPPY": "妫€娴嬪埌瀵规柟蹇冩儏鎰夋偊銆傝鍍忋€婇楦熼泦銆嬩竴鏍蜂负浣犲啓灏辩煭灏忚€岃姮鑺崇殑鍝茬悊灏忚瘲锛岃禐缇庝粬鈥樼敓濡傚鑺变箣缁氱儌鈥欑殑鐢熷懡鍔涖€?,
+        "ANGRY": "妫€娴嬪埌瀵规柟鐨勬劋鎬掋€傝鐢ㄤ笢鏂规棤澹扮殑鍖呭涓庢厛鎮诧紝鍛婅瘔浠栤€樹笘鐣屼互鐥涘惢鎴戯紝鎴戣鎶ヤ箣浠ユ瓕鈥欙紝浠ュ姘寸殑娓╂煍鍖栬В浠栧績涓殑鐑堢伀銆?
+    },
+    switch_quote="鐢熷澶忚姳涔嬬粴鐑傦紝姝诲绉嬪彾涔嬮潤缇庛€傚惥涔冩亽娌充箣鐣旂殑娉版垐灏旓紝浠ヨ瘲姝屾嫢鎶变竾鐗┿€?,
+    bedtime_poems=[
+        {"title": "椋為笩闆喡峰鎮勬倓鍦版潵", "text": "澶滄倓鎮勫湴鏉ヤ簡锛孿n鍦ㄥぇ鍦扮殑蹇冧笂鐩栦笂浜嗗眰灞傜殑鏆楀奖銆俓n鐤叉儷鐨勭兢楦燂紝宸插湪鏋楅棿褰掑发锛沑n閭ｅ枾鍤ｇ殑灏樹笘锛屼篃璇ュ畨闈欏湴鍚堜笂鐪煎笜銆?,
+         "interpretation": "娉版垐灏旂敤鏋佸叾娓╂煍鐨勭瑪瑙︽弿缁樺鐨勬潵涓达細瀹冨儚姣嶄翰鐨勬墜杞昏交鎶氳繃澶у湴銆傞楦熷綊宸€佷竾鐗╁畨姝囷紝鏆楃ず鐫€浜轰篃搴斿綋鍍忚嚜鐒朵竴鏍凤紝鍦ㄥ骞曢檷涓存椂鏀句笅鐧藉ぉ鐨勫枾鍤ｃ€?},
+        {"title": "椋為笩闆喡锋偓宕?, "text": "涓嶈鍥犱负宄鏄珮鐨勶紝\n渚胯浣犵殑鐖辨儏鍧愬湪鎮礀涓娿€?,
+         "interpretation": "娉版垐灏斾互鏋佺畝鐨勮瑷€閬撳嚭娣卞埢鍝茬悊锛氫笉瑕佸洜涓鸿拷姹傛瀬鑷村拰鍒烘縺锛屽氨璁╃埍鎯呯疆浜庡嵄闄╃殑澧冨湴銆傜湡姝ｇ殑鐖卞簲褰撳畨绋宠€岃笍瀹烇紝鑰岄潪宀屽矊鍙嵄銆?},
+        {"title": "椋為笩闆喡蜂激鐥?, "text": "褰撴棩瀛愬畬浜嗭紝鎴戠珯鍦ㄤ綘鐨勯潰鍓嶏紝\n浣犲皢鐪嬪埌鎴戠殑鐤ょ棔锛岀煡閬撴垜鏇剧粡鍙椾激锛屼篃鏇剧粡鐥婃剤銆?,
+         "interpretation": "浼ょ棔涓嶆槸鑰昏颈锛岃€屾槸缁忓巻鐨勮瘉鏄庘€斺€斿畠璇存槑浣犳浘鍙楄繃浼わ紝浣嗘洿閲嶈鐨勬槸浣犵棅鎰堜簡銆傛嘲鎴堝皵榧撳姳浜轰滑鍧︾劧闈㈠浜虹敓鐨勮嫤闅撅紝浼ょ枻鏄敓鍛藉姏鐨勫媼绔犮€?}
+    ]
+))
+# ---------------------------------------------------------------------------
+#  鍏?鍏?鎺?鍙?
+# ---------------------------------------------------------------------------
+# 瀹氫箟瑙掕壊灞曠ず椤哄簭
+CHARACTER_ORDER = [
+    "lisi", "sima_qian", "libai", "liqingzhao", "guan_hanqing",
+    "homer", "shakespeare", "goethe", "hugo", "tagore",
+]
+def get_character(character_id: str) -> Optional[Character]:
+    """鏍规嵁 ID 鑾峰彇瑙掕壊锛屼笉瀛樺湪鍒欒繑鍥?None"""
+    return CHARACTERS.get(character_id)
+def get_all_characters() -> List[Character]:
+    """鎸夐瀹氫箟椤哄簭杩斿洖鎵€鏈夎鑹?""
+    return [CHARACTERS[cid] for cid in CHARACTER_ORDER if cid in CHARACTERS]
+def get_default_character() -> Character:
+    """杩斿洖榛樿瑙掕壊锛堟潕娓呯収锛?""
+    return CHARACTERS["liqingzhao"]
+import os
+from typing import List, Optional, Callable
+from PySide6.QtCore import QEvent, QPoint, QSize, Qt, Signal, QTimer
+from PySide6.QtGui import QColor, QFont, QMovie, QPixmap, QImage
+from PySide6.QtWidgets import (
+    QFrame,
+    QGraphicsDropShadowEffect,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QMenu,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
+import config
+class ChatBubbleItem(QWidget):
+    """鍗曟潯鑱婂ぉ姘旀场锛堝熀浜?_BubbleItem 鎻愬彇锛?""
+    def __init__(
+        self,
+        role: str,
+        text: str,
+        image_paths: Optional[List[str]] = None,
+        parent: Optional[QWidget] = None,
+        compact: bool = False,
+        on_play_requested: Optional[Callable[[str], None]] = None,
+    ) -> None:
+        super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self._movies: List[QMovie] = []
+        root = QHBoxLayout(self)
+        self.on_play_requested = on_play_requested
+        self.text_content = text
+        top_margin = 2 if compact else 14
+        root.setContentsMargins(10, top_margin, 10, 2)
+        root.setSpacing(4)
+        container = QFrame(self)
+        inner = QVBoxLayout(container)
+        inner.setContentsMargins(12, 8, 12, 8)
+        inner.setSpacing(6)
+        shadow = QGraphicsDropShadowEffect(self)
+        shadow.setBlurRadius(8)
+        shadow.setColor(QColor(0, 0, 0, 15))
+        shadow.setOffset(0, 1)
+        container.setGraphicsEffect(shadow)
+        if text:
+            bubble_text = QLabel(text)
+            bubble_text.setWordWrap(True)
+            bubble_text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            bubble_text.setFont(QFont("Microsoft YaHei UI", 10))
+            bubble_text.setMaximumWidth(350)
+            inner.addWidget(bubble_text)
+        if image_paths:
+            for p in image_paths:
+                if not p or not os.path.exists(p):
+                    continue
+                img = QLabel(container)
+                img.setMaximumWidth(250)
+                img.setAlignment(Qt.AlignmentFlag.AlignCenter)
+                img.setStyleSheet("background-color: transparent; border-radius: 8px;")
+                low = p.lower()
+                if low.endswith(".gif"):
+                    mv = QMovie(p)
+                    mv.setScaledSize(QSize(250, 180))
+                    img.setMovie(mv)
+                    mv.start()
+                    self._movies.append(mv)
+                else:
+                    pm = QPixmap(p)
+                    if not pm.isNull():
+                        img.setPixmap(pm.scaled(250, 250, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+                inner.addWidget(img)
+        if role == "user":
+            container.setStyleSheet("""
+                QFrame {
+                    background-color: #E3F2FD;
+                    border: 1px solid rgba(144, 202, 249, 40);
+                    border-radius: 14px;
+                    border-bottom-right-radius: 4px;
+                }
+            """)
+            root.addStretch(1)
+            root.addWidget(container, 0, Qt.AlignmentFlag.AlignRight)
+        else:
+            container.setStyleSheet("""
+                QFrame {
+                    background-color: #FFFFFF;
+                    border: 1px solid rgba(0, 0, 0, 10);
+                    border-radius: 14px;
+                    border-bottom-left-radius: 4px;
+                }
+            """)
+            action_widget = QWidget()
+            action_layout = QVBoxLayout(action_widget)
+            action_layout.setContentsMargins(0, 0, 0, 0)
+            action_layout.setSpacing(4)
+            action_layout.addWidget(container)
+            if self.on_play_requested:
+                play_btn = QPushButton("馃攰 鏈楄")
+                play_btn.setFixedSize(60, 24)
+                play_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+                play_btn.setStyleSheet("""
+                    QPushButton {
+                        background-color: transparent;
+                        color: #8c7355;
+                        border: 1px solid #ddd;
+                        border-radius: 12px;
+                        font-size: 11px;
+                        padding-left: 4px;
+                        padding-right: 4px;
+                    }
+                    QPushButton:hover {
+                        background-color: #fcefe3;
+                        border: 1px solid #d4a373;
+                    }
+                """)
+                play_btn.clicked.connect(lambda: self.on_play_requested(self.text_content) if self.on_play_requested else None)
+                action_layout.addWidget(play_btn, alignment=Qt.AlignmentFlag.AlignLeft)
+            root.addWidget(action_widget, 0, Qt.AlignmentFlag.AlignLeft)
+            root.addStretch(1)
+class SidebarWidget(QFrame):
+    """渚ц竟鏍忕粍浠讹細鍖呮嫭鏂板缓瀵硅瘽鎸夐挳鍜屽巻鍙蹭細璇濆垪琛?""
+    # 瀹氫箟鑷畾涔変俊鍙?
+    new_chat_requested = Signal()
+    session_selected = Signal(str, QListWidgetItem)
+    session_deleted = Signal(str, QListWidgetItem)
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.setFixedWidth(160)
+        sidebar_bg = getattr(config, "SIDEBAR_BG", "rgb(62, 140, 142)")
+        self.setStyleSheet(f"""
+            QFrame {{
+                background-color: {sidebar_bg};
+                border-top-left-radius: 12px;
+                border-bottom-left-radius: 12px;
+            }}
+        """)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(8, 12, 8, 12)
+        layout.setSpacing(8)
+        self.new_chat_btn = QPushButton("锛?鏂板璇?)
+        self.new_chat_btn.setFixedHeight(36)
+        self.new_chat_btn.setToolTip("寮€鍚柊瀵硅瘽")
+        self.new_chat_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.new_chat_btn.clicked.connect(self.new_chat_requested.emit)
+        self.new_chat_btn.setStyleSheet("""
+            QPushButton {
+                background-color: rgba(255, 255, 255, 40);
+                color: white;
+                border-radius: 8px;
+                font-size: 13px;
+                font-weight: bold;
+                font-family: "Microsoft YaHei UI";
+                border: 1px solid rgba(255, 255, 255, 50);
+            }
+            QPushButton:hover { background-color: rgba(255, 255, 255, 60); }
+            QPushButton:pressed { background-color: rgba(255, 255, 255, 30); }
+        """)
+        layout.addWidget(self.new_chat_btn)
+        sep = QFrame()
+        sep.setFrameShape(QFrame.Shape.HLine)
+        sep.setStyleSheet("background-color: rgba(255,255,255,30); max-height: 1px;")
+        layout.addWidget(sep)
+        self.session_list = QListWidget()
+        self.session_list.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
+        self.session_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.session_list.setStyleSheet("""
+            QListWidget {
+                background: transparent;
+                border: none;
+                outline: none;
+                font-family: "Microsoft YaHei UI";
+                font-size: 12px;
+                color: rgba(255,255,255,220);
+            }
+            QListWidget::item {
+                padding: 6px 8px;
+                border-radius: 6px;
+                border: none;
+            }
+            QListWidget::item:hover {
+                background-color: rgba(255,255,255,25);
+            }
+            QListWidget::item:selected {
+                background-color: rgba(255,255,255,45);
+                color: white;
+            }
+            QScrollBar:vertical {
+                width: 4px;
+                background: transparent;
+            }
+            QScrollBar::handle:vertical {
+                background: rgba(255,255,255,40);
+                border-radius: 2px;
+            }
+        """)
+        self.session_list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.session_list.customContextMenuRequested.connect(self._show_session_menu)
+        self.session_list.itemClicked.connect(lambda item: self.session_selected.emit(item.data(Qt.ItemDataRole.UserRole), item))
+        layout.addWidget(self.session_list, 1)
+    def populate_sessions(self, sessions_with_title: List[tuple[str, str]], current_session_path: Optional[str] = None):
+        """濉厖浼氳瘽鍒楄〃锛屾帴鏀?(path, title) 鐨勫厓缁勫垪琛?""
+        self.session_list.clear()
+        for path, title in sessions_with_title:
+            item = QListWidgetItem(title)
+            item.setData(Qt.ItemDataRole.UserRole, path)
+            item.setToolTip(path)
+            self.session_list.addItem(item)
+            if path == current_session_path:
+                self.session_list.setCurrentItem(item)
+    def highlight_session(self, path: str):
+        """楂樹寒鐢?path 鎸囧畾鐨勪細璇濋」"""
+        for i in range(self.session_list.count()):
+            item = self.session_list.item(i)
+            if item and item.data(Qt.ItemDataRole.UserRole) == path:
+                self.session_list.setCurrentItem(item)
+                break
+    def _show_session_menu(self, pos: QPoint):
+        item = self.session_list.itemAt(pos)
+        if not item: return
+        menu = QMenu(self)
+        menu.setStyleSheet("""
+            QMenu {
+                background-color: #FFFFFF;
+                border: 1px solid #CCC;
+                border-radius: 4px;
+                padding: 4px;
+            }
+            QMenu::item {
+                padding: 4px 20px;
+                background-color: transparent;
+                color: #333;
+            }
+            QMenu::item:selected {
+                background-color: #E0E0E0;
+            }
+        """)
+        delete_action = menu.addAction("鍒犻櫎浼氳瘽")
+        action = menu.exec(self.session_list.mapToGlobal(pos))
+        if action == delete_action:
+            self.session_deleted.emit(item.data(Qt.ItemDataRole.UserRole), item)
+class VideoChatWidget(QFrame):
+    """瑙嗛閫氳瘽鐨勭敾闈㈤瑙堢粍浠?""
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.setFixedHeight(120)
+        self.setStyleSheet("""
+            QFrame {
+                background-color: rgba(0, 0, 0, 20);
+                border-radius: 8px;
+                margin: 0 12px;
+            }
+        """)
+        self.hide() # 榛樿闅愯棌
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(8, 8, 8, 8)
+        self.video_label = QLabel()
+        self.video_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.video_label.setStyleSheet("background: transparent; color: #555; font-size: 12px;")
+        self.video_label.setText("姝ｅ湪鎵撳紑鎽勫儚澶?..")
+        layout.addWidget(self.video_label)
+                f"1. 杩愬娍瑙ｈ锛堝熀浜庢墍姹備箣浜嬬殑鍒嗘瀽涓庡瘎璇級\n"
+                f"2. 涓€棣栧鍚堝綋鍓嶅績澧冧笌杩愬娍鐨勮瘲姝孿n"
+                f"3. 瀵勮鎴栬鍔ㄥ缓璁?
+            )
+            # 鍦ㄧ嫭绔嬬獥鍙ｄ腑灞曠ず缁撴灉
+            result_dialog = DivinationResultDialog(prompt, self)
+            result_dialog.exec()
+    def _start_bedtime_reading(self):
+        import characters
+        current_char_id = getattr(config, "CHARACTER_ID", "liqingzhao")
+        char = characters.get_character(current_char_id)
+        poems = [{"title": "瀹夌湢鏇?, "text": "澶滃凡娣憋紝濂界敓姝囨伅鍚с€?}]
+        char_name = "鏈煡瑙掕壊"
+        if char:
+            char_name = char.name
+            if hasattr(char, 'bedtime_poems') and char.bedtime_poems:
+                if isinstance(char.bedtime_poems[0], dict):
+                    poems = char.bedtime_poems
+                else:
+                    poems = [{"title": f"璇楁剰 {i+1}", "text": p} for i, p in enumerate(char.bedtime_poems)]
+        dialog = BedtimeReadingDialog(char_name, poems, self.audio_player, self, self)
+        dialog.exec()
+    def _open_blind_box_dialog(self):
+        dialog = BlindBoxDialog(self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            box_type = dialog.get_box_type()
+            if box_type == "涓撳睘鎯呰瘲锛堣禒鎭嬩汉锛?:
+                prompt = "鎴戞娊鍙栦簡涓€涓€愪笓灞炴儏璇楃洸鐩掋€戙€傝浠ヤ綘鐨勯鏍煎垱浣滀竴棣栧甫鏈夋儕鍠滄劅鐨勫敮缇庣埍鎯呰瘲姝岋紝骞跺湪璇楁瓕鍚庨檮甯︿竴鍙ユ繁鎯呯殑绁濈璇€?
+            elif box_type == "涓撳睘璧犺█锛堣禒鐭ュ繁锛?:
+                prompt = "鎴戞娊鍙栦簡涓€涓€愪笓灞炶禒瑷€鐩茬洅銆戙€傝浠ヤ綘鐨勯鏍煎垱浣滀竴棣栬〃杈炬繁鍘氬弸璋娿€佺煡闊抽毦瑙呯殑璇楁瓕锛屽苟鍦ㄦ渶鍚庨檮甯︿竴鍙ユ俯鏆栫殑璧犺█銆?
+            elif box_type == "浠婃棩杩愬娍锛堢粰鑷繁锛?:
+                prompt = "鎴戞娊鍙栦簡涓€涓€愪粖鏃ヨ繍鍔跨洸鐩掋€戙€傝涓烘垜瑙ｈ浠婃棩杩愬娍锛屽苟闄勪笂涓€棣栧鍚堜粖鏃ヨ繍鍔跨殑璇楁瓕锛屽啀鐢ㄤ竴鍙ユ湁鍝茬悊鐨勮瘽浣滀负缁撳熬鍕夊姳鎴戙€?
+            else:
+                prompt = "鎴戠洸閫変簡涓€涓€愯瘲姝岀洸鐩掋€戙€傝浠ヤ綘鐨勯鏍奸殢鏈轰负鎴戝垱浣滀竴棣栧厖婊℃儕鍠滄劅鐨勮瘲姝岋紙棰樻潗涓嶉檺锛屽椋庢櫙銆佷汉鐢熷摬鐞嗐€佹儏鎰熺瓑锛夛紝骞跺湪缁撳熬澧炲姞鐩茬洅寮€绠辫埇鐨勪簰鍔ㄦ劅璇濊銆?
+            # 鍦ㄧ嫭绔嬬獥鍙ｄ腑灞曠ず缁撴灉
+            result_dialog = BlindBoxResultDialog(prompt, self)
+            result_dialog.exec()
+    def _open_custom_greeting_dialog(self):
+        dialog = CustomGreetingDialog(self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            data = dialog.get_custom_data()
+            prompt = (
+                f"璇蜂互浣犵殑韬唤鍜屾枃瀛︾礌鍏伙紝涓轰互涓嬪満鏅挵鍐欎笓灞炵殑瀹氬埗璐鸿瘝鎴栬獡璇嶏細\n"
+                f"- 瀹氬埗鍦烘櫙锛歿data['scene']}\n"
+                f"- 涓昏濮撳悕锛歿data['names']}\n"
+                f"- 鏍稿績鍏冪礌/鏁呬簨锛歿data['elements']}\n"
+                f"- 鏂囧瓧椋庢牸锛歿data['style']}\n\n"
+                f"瑕佹眰锛歕n"
+                f"1. 鍖呭惈鑷冲皯涓€棣栵紙鎴栦袱鍙ワ級浣犻鏍肩殑璇楁瓕锛屼笌鏍稿績鍏冪礌鑷劧缁撳悎銆俓n"
+                f"2. 鏍规嵁瀹氬埗鍦烘櫙鐨勭壒鐐癸紝璇皵鍜岀О鍛奸渶鎭板綋銆俓n"
+                f"3. 鏁翠綋绡囧箙閫備腑锛岄€傚悎鐩存帴鏈楄鎴栬褰曞湪璐哄崱/瑾撹瘝鏈笂銆?
+            )
+            # 鍦ㄧ嫭绔嬬獥鍙ｄ腑灞曠ず缁撴灉
+            result_dialog = CustomGreetingResultDialog(prompt, self)
+            result_dialog.exec()
+    def _load_avatar_image(self) -> None:
+        avatar_path = getattr(config, "AVATAR_PATH", "assets/avatar.png")
+        if os.path.exists(avatar_path):
+            pm = QPixmap(avatar_path)
+            if not pm.isNull():
+                pm = pm.scaled(36, 36, Qt.AspectRatioMode.KeepAspectRatioByExpanding, Qt.TransformationMode.SmoothTransformation)
+                self.avatar_label.setPixmap(pm)
+        else:
+            fallback = getattr(config, "FALLBACK_TEXT", "娓呯収")
+            self.avatar_label.setText(fallback[0] if fallback else "?")
+            self.avatar_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    # ---------- 浜や簰閫昏緫锛氬浘鐗囦笌璇煶 ----------
+    def upload_image(self) -> None:
+        file_path, _ = QFileDialog.getOpenFileName(self, "閫夋嫨鍥剧墖", "", "Images (*.png *.jpg *.jpeg *.bmp *.gif)")
+        if file_path:
+            self.image_paths.append(file_path)
+            pm = QPixmap(file_path)
+            if not pm.isNull():
+                pm = pm.scaled(80, 80, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+                self.preview_label.setPixmap(pm)
+                self.preview_frame.show()
+                QTimer.singleShot(50, self.scroll_to_bottom)
+    def _clear_image_selection(self) -> None:
+        self.image_paths = []
+        self.preview_label.clear()
+        self.preview_frame.hide()
+    def toggle_recording(self):
+        if self.is_recording:
+            self.input_bar.set_recording_status_text("姝ｅ湪澶勭悊褰曢煶...")
+            self.is_recording = False
+        else:
+            self._start_recording()
+    def _start_recording(self):
+        try:
+            if self.audio_recorder and self.audio_recorder.isRunning():
+                return
+        except RuntimeError:
+            self.audio_recorder = None
+        self.is_recording = True
+        self.input_bar.set_recording_state(True)
+        self.audio_recorder = AudioRecorderWorker(parent=self)
+        self.audio_recorder.finished.connect(self.audio_recorder.deleteLater)
+        self.audio_recorder.status.connect(self.input_bar.set_recording_status_text)
+        self.audio_recorder.finished.connect(self._on_record_finished)
+        self.audio_recorder.error.connect(self._on_record_error)
+        self.audio_recorder.start()
+    def _on_record_finished(self, result: tuple):
+        self.is_recording = False
+        self.input_bar.set_recording_state(False)
+        text, emotion = result
+        if text:
+            print(f"[ASR 璇嗗埆缁撴灉] {text}")
+            self.input_bar.append_text(text)
+            self.latest_asr_emotion = emotion
+            if getattr(config, "AUTO_SEND_ASR_TEXT", False):
+                # 濡傛灉寮€鍚簡鑷姩鍙戦€侊紝鍒欑珛鍒诲彂鍑?
+                self._on_send_requested(text, web_search_enabled=False, emotion=emotion)
+            else:
+                # 鍚﹀垯鍙皢鐒︾偣璁惧洖杈撳叆妗嗭紝绛夊緟鐢ㄦ埛鑷鍙戦€?
+                self.input_bar.input_field.setFocus()
+    def _on_record_error(self, err_msg: str):
+        self.is_recording = False
+        self.input_bar.set_recording_state(False)
+        self.input_bar.set_recording_status_text(err_msg)
+        QTimer.singleShot(3000, lambda: self.input_bar.set_recording_status_text("杈撳叆娑堟伅..."))
+    # ---------- 浜や簰閫昏緫锛氳棰戦€氳瘽 ----------
+    def toggle_video_chat(self):
+        if self.is_video_chat_active:
+            self._stop_video_chat()
+        else:
+            self._start_video_chat()
+    def _start_video_chat(self):
+        self.is_video_chat_active = True
+        self.video_chat_widget.show()
+        self.video_chat_widget.set_status("姝ｅ湪鍒濆鍖栨憚鍍忓ご鍜岄害鍏嬮...")
+        self.input_bar.input_field.setDisabled(True)
+        self.input_bar.voice_btn.setDisabled(True)
+        # 1. 鍚姩鎽勫儚澶?
+        self.video_worker = VideoCaptureWorker(parent=self)
+        self.video_worker.finished.connect(self.video_worker.deleteLater)
+        self.video_worker.new_frame.connect(self._on_new_video_frame)
+        self.video_worker.error.connect(self._on_video_chat_error)
+        self.video_worker.start()
+        # 2. 鍚姩杩炵画闊抽鐩戞帶(VAD)
+        self.continuous_audio_worker = ContinuousAudioWorker(parent=self)
+        self.continuous_audio_worker.finished.connect(self.continuous_audio_worker.deleteLater)
+        self.continuous_audio_worker.status.connect(self.video_chat_widget.set_status)
+        self.continuous_audio_worker.speech_started.connect(self.audio_player.stop)
+        self.continuous_audio_worker.finished_sentence.connect(self._on_continuous_sentence_finished)
+        self.continuous_audio_worker.error.connect(self._on_video_chat_error)
+        self.continuous_audio_worker.start()
+    def _stop_video_chat(self):
+        self.is_video_chat_active = False
+        self.video_chat_widget.hide()
+        self.input_bar.input_field.setDisabled(False)
+        self.input_bar.voice_btn.setDisabled(False)
+        self._latest_vision_frame = None
+        if self.video_worker:
+            self.video_worker.stop()
+            self.video_worker = None
+        if self.continuous_audio_worker:
+            self.continuous_audio_worker.stop()
+            self.continuous_audio_worker = None
+    def _on_new_video_frame(self, frame):
+        self._latest_vision_frame = frame
+        self.video_chat_widget.update_frame(frame)
+    def _on_continuous_sentence_finished(self, result: tuple):
+        text, emotion = result
+        if not text or not self._latest_vision_frame:
+            return
+        # 璁插畬涓€鍙ヨ瘽鍚庯紝淇濆瓨褰撳墠鐢婚潰鎴抚锛屽彂閫佺粰API
+        import tempfile
+        temp_dir = tempfile.gettempdir()
+        temp_img_path = os.path.join(temp_dir, f"video_frame_{hash(text)}.jpg")
+        self._latest_vision_frame.save(temp_img_path, "JPG")
+        # 浼涓€娆＄壒娈婄殑 send_requested 璇锋眰
+        original_images = self.image_paths.copy()
+        self.image_paths = [temp_img_path]
+        # 鐘舵€佹彁绀?
+        self.video_chat_widget.set_status("姝ｅ湪鎬濊€冧腑...")
+        self._on_send_requested(text, web_search_enabled=False, emotion=emotion)
+        # 鎭㈠鍘熸湁閫夋嫨鐨勫浘鐗?
+        self.image_paths = original_images
+    def _on_video_chat_error(self, err_msg: str):
+        self.video_chat_widget.set_status(f"閿欒: {err_msg}")
+        QTimer.singleShot(3000, self._stop_video_chat)
+        if self.input_bar.video_chat_btn.isChecked():
+            self.input_bar.video_chat_btn.setChecked(False)
+            self.input_bar.video_chat_btn.setText("馃摓 瑙嗛閫氳瘽锛氬叧")
+    def closeEvent(self, event) -> None:
+        self.closed.emit()
+        self.session_manager.save_session()
+        self.audio_player.stop()
+        if self.audio_recorder:
+            self.audio_recorder.stop()
+        self._stop_video_chat()
+        event.accept()
+    # ---------- 浜や簰閫昏緫锛氬彂閫併€佹皵娉′笌 API ----------
+    def _on_send_requested(self, text: str, web_search_enabled: bool, emotion: str = "NEUTRAL") -> None:
+        if emotion == "NEUTRAL" and hasattr(self, "latest_asr_emotion") and self.latest_asr_emotion != "NEUTRAL":
+            emotion = self.latest_asr_emotion
+        if hasattr(self, "latest_asr_emotion"):
+            self.latest_asr_emotion = "NEUTRAL"
+        has_image = bool(self.image_paths)
+        if not text and not has_image:
+            return
+        if text:
+            self.add_message("user", text)
+        sent_image_paths: List[str] = self.image_paths.copy() if has_image else []
+        if has_image:
+            self.add_message("user", "", image_paths=sent_image_paths)
+        self.input_bar.clear_text()
+        self.add_message("assistant", "姝ｅ湪鎬濊€?..")
+        # 閫氳繃 SessionManager 鏇存柊搴曞眰鍘嗗彶
+        self.session_manager.add_message("user", text, sent_image_paths)
+        self._refresh_session_list()
+        current_session = self.session_manager.current_session_file
+        messages = []
+        # 1. 鍩虹 System Prompt
+        system_prompt = getattr(config, "SYSTEM_PROMPT", "")
+        # 2. 鑾峰彇褰撳墠瑙掕壊閰嶇疆骞舵嫾鎺?Emotion Prompt
+        import characters
+        current_char_id = getattr(config, "CHARACTER_ID", "")
+        char = characters.get_character(current_char_id)
+        if char and char.emotion_prompts and emotion in char.emotion_prompts:
+            emo_prompt = char.emotion_prompts[emotion]
+            # 鎷兼帴鍒板熀纭€ Prompt 鍚庨潰
+            if system_prompt:
+                system_prompt = system_prompt + "\n\n" + emo_prompt
+            else:
+                system_prompt = emo_prompt
+        # 鏃犺鏈夋病鏈夌壒娈婄姸鎬侊紝閮芥妸褰撳墠妫€娴嬪埌鐨勬儏缁瘝浣滀负搴曞眰淇℃伅鍠傜粰澶фā鍨嬶紙渚夸簬澶фā鍨嬬洿鎺ュ洖绛斺€滄垜鐜板湪蹇冩儏濡備綍鈥濈被闂锛?
+        emotion_map = {"SAD": "浣庤惤/鎮蹭激", "HAPPY": "鍠滄偊/寮€蹇?, "ANGRY": "鎰ゆ€?婵€鍔?, "NEUTRAL": "骞抽潤/涓€?}
+        current_emo_zh = emotion_map.get(emotion, "骞抽潤/涓€?)
+        sys_context = f"\n[绯荤粺鏃佺櫧锛氬綋鍓嶄睛娴嬪埌鐨勭敤鎴疯闊虫儏缁壒寰佷负锛歿current_emo_zh}銆俔"
+        if system_prompt:
+            system_prompt += sys_context
+        else:
+            system_prompt = sys_context
+        if isinstance(system_prompt, str) and system_prompt.strip():
+            messages.append({"role": "system", "content": system_prompt.strip()})
+        if self.session_manager.chat_history:
+            messages.extend(
+                {"role": m["role"], "content": m["content"]}
+                for m in self.session_manager.chat_history
+                if isinstance(m, dict) and "role" in m and "content" in m
+            )
+        print(f"\n[鍚戝ぇ妯″瀷鍙戦€佺殑娑堟伅鍐呭] {messages}\n")
+        self.api.chat(
+            messages=messages,
+            images=sent_image_paths if sent_image_paths else None,
+            on_success=lambda response: self.on_api_success(response, current_session),
+            on_error=lambda err: self.on_api_error(err, current_session),
+            web_search=web_search_enabled,
+        )
+        self._clear_image_selection()
+    def add_message(self, role: str, content: str, image_paths: Optional[List[str]] = None) -> None:
+        """涓绘皵娉″伐鍘?""
+        compact = False
+        if role == self._last_message_role and role != "user":
+            compact = True
+        bubble = ChatBubbleItem(
+            role, content, image_paths, self.chat_list, compact, 
+            on_play_requested=self._on_play_requested if role == "assistant" else None
+        )
+        item = QListWidgetItem()
+        item.setSizeHint(bubble.sizeHint())
+        self.chat_list.addItem(item)
+        self.chat_list.setItemWidget(item, bubble)
+        self._last_message_role = role
+        QTimer.singleShot(50, self.scroll_to_bottom)
+    def remove_loading_bubble(self) -> None:
+        count = self.chat_list.count()
+        if count > 0:
+            item = self.chat_list.item(count - 1)
+            widget = self.chat_list.itemWidget(item)
+            if hasattr(widget, "text_content") and widget.text_content == "姝ｅ湪鎬濊€?..":
+                self.chat_list.takeItem(count - 1)
+                del item
+    def clear_chat(self) -> None:
+        self.chat_list.clear()
+        self._last_message_role = None
+    def scroll_to_bottom(self) -> None:
+        self.chat_list.scrollToBottom()
+    def _on_play_requested(self, text: str) -> None:
+        if not text: return
+        self.audio_player.toggle_play(text)
+    def on_api_success(self, response: dict, session_file: Optional[str] = None) -> None:
+        reply_text = self.api.get_response_text(response)
+        # 濡傛灉褰撳墠姝ｅ浜庡彂娑堟伅鐨勯偅涓細璇濓紝閭ｄ箞鐩存帴鎿嶄綔 UI 鍜屽唴瀛?
+        if session_file == self.session_manager.current_session_file:
+            self.remove_loading_bubble()
+            self.add_message("assistant", reply_text)
+            self.session_manager.add_message("assistant", reply_text)
+            self.last_assistant_text = reply_text
+            if getattr(config, "AUTO_PLAY_TTS", False) or self.is_video_chat_active:
+                self._on_play_requested(reply_text)
+            if self.is_video_chat_active:
+                self.video_chat_widget.set_status("杩炵画鐩戝惉涓?..")
+        else:
+            # 鐢ㄦ埛宸茬粡鍒囪蛋浜嗭紝鍙渶榛橀粯鍐欏洖纭洏涓殑鍘熶細璇濆嵆鍙?
+            if session_file:
+                self.session_manager.append_to_session(session_file, "assistant", reply_text)
+    def on_api_error(self, error_msg: str, session_file: Optional[str] = None) -> None:
+        if session_file == self.session_manager.current_session_file:
+            self.remove_loading_bubble()
+            self.add_message("assistant", f"鍑洪敊浜嗭細\n{error_msg}")
+        else:
+            if session_file:
+                self.session_manager.append_to_session(session_file, "assistant", f"鍑洪敊浜嗭細\n{error_msg}")
+"""
+璇楁瓕鐩茬洅 / 鍗犲崪 / 璐鸿瘝瀹氬埗 鈥斺€?鐙珛鍔熻兘寮圭獥涓庣粨鏋滃睍绀?
+鍖呭惈锛?
+  - 涓変釜淇℃伅鏀堕泦寮圭獥锛堜粠 ui_chat.py 杩佺Щ锛?
+  - 涓€涓€氱敤缁撴灉灞曠ず鍩虹被 FeatureResultDialog
+  - 涓変釜涓撳睘缁撴灉灞曠ず绐楀彛
+"""
+from PySide6.QtCore import Qt, QTimer, QPropertyAnimation, QEasingCurve, QPoint
+from PySide6.QtWidgets import (
+    QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
+    QFrame, QLineEdit, QComboBox, QFormLayout, QApplication,
+    QGraphicsDropShadowEffect, QGraphicsOpacityEffect
+)
+from PySide6.QtGui import QColor, QFont
+from api_models import ModelAPI
+import config
+# ============================================================
+#   淇℃伅鏀堕泦寮圭獥锛堝師鏍疯縼绉昏嚜 ui_chat.py锛?
+# ============================================================
+class DivinationDialog(QDialog):
+    """鍗犲崪淇℃伅杈撳叆寮圭獥"""
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("AI鍗犲崪 / 杩愬娍绛?)
+        self.setFixedSize(350, 400)
+        self.setStyleSheet("""
+            QDialog { background-color: #F8F4ED; }
+            QLabel { color: #4A6F72; font-size: 14px; font-family: 'Microsoft YaHei UI'; font-weight: bold; }
+            QLineEdit, QComboBox {
+                padding: 6px; border: 1px solid #C4D6D6; border-radius: 6px;
+                background-color: white; font-family: 'Microsoft YaHei UI'; color: #333;
+            }
+            QLineEdit:focus, QComboBox:focus { border: 1px solid #5C888B; }
+            QPushButton {
+                background-color: #5C888B; color: white; border: none; border-radius: 8px;
+                padding: 8px 16px; font-family: 'Microsoft YaHei UI'; font-weight: bold;
+            }
+            QPushButton:hover { background-color: #4F7A7D; }
+            QPushButton:pressed { background-color: #3F6669; }
+        """)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(20, 20, 20, 20)
+        layout.setSpacing(15)
+        title = QLabel("馃敭 寮€鍚笓灞炶繍鍔?)
+        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        title.setStyleSheet("font-size: 18px; margin-bottom: 10px;")
+        layout.addWidget(title)
+        form_layout = QFormLayout()
+        form_layout.setSpacing(12)
+        self.name_input = QLineEdit()
+        self.name_input.setPlaceholderText("鎮ㄧ殑绉板懠锛堝锛氱帇鍏堢敓/鑻忓濞橈級")
+        form_layout.addRow("濮撳悕绉板懠:", self.name_input)
+        self.birth_input = QLineEdit()
+        self.birth_input.setPlaceholderText("濡傦細1990骞?鏈?5鏃?)
+        form_layout.addRow("鍑虹敓鏃ユ湡:", self.birth_input)
+        self.gender_combo = QComboBox()
+        self.gender_combo.addItems(["鐢?, "濂?, "淇濆瘑"])
+        form_layout.addRow("鎬?      鍒?", self.gender_combo)
+        self.focus_input = QLineEdit()
+        self.focus_input.setPlaceholderText("濡傦細浜嬩笟銆佸Щ缂樸€佸涓氥€佽繎鏈熺儲鎭肩瓑")
+        form_layout.addRow("鎵€姹備箣浜?", self.focus_input)
+        layout.addLayout(form_layout)
+        btn_layout = QHBoxLayout()
+        self.submit_btn = QPushButton("寮€濮嬪崰鍗?)
+        self.submit_btn.clicked.connect(self.accept)
+        self.cancel_btn = QPushButton("鍙栨秷")
+        self.cancel_btn.setStyleSheet("QPushButton { background-color: #E0E0E0; color: #555; } QPushButton:hover { background-color: #D6D6D6; }")
+        self.cancel_btn.clicked.connect(self.reject)
+        btn_layout.addWidget(self.cancel_btn)
+        btn_layout.addWidget(self.submit_btn)
+        layout.addLayout(btn_layout)
+    def get_divination_data(self) -> dict:
+        return {
+            "name": self.name_input.text().strip() or "鏈夌紭浜?,
+            "birthdate": self.birth_input.text().strip() or "鏈煡",
+            "gender": self.gender_combo.currentText(),
+            "focus": self.focus_input.text().strip() or "鎬讳綋杩愬娍"
+        }
+class BlindBoxDialog(QDialog):
+    """璇楁瓕鐩茬洅鎻愮ず涓庣被鍨嬮€夋嫨寮圭獥"""
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("璇楁瓕鐩茬洅鎶藉彇")
+        self.setFixedSize(320, 250)
+        self.setStyleSheet("""
+            QDialog { background-color: #F8F4ED; }
+            QLabel { color: #4A6F72; font-size: 14px; font-family: 'Microsoft YaHei UI'; font-weight: bold; }
+            QComboBox { padding: 6px; border: 1px solid #C4D6D6; border-radius: 6px; background-color: white; font-family: 'Microsoft YaHei UI'; color: #333; }
+            QPushButton { background-color: #5C888B; color: white; border: none; border-radius: 8px; padding: 8px 16px; font-family: 'Microsoft YaHei UI'; font-weight: bold; }
+            QPushButton:hover { background-color: #4F7A7D; }
+        """)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(20, 20, 20, 20)
+        layout.setSpacing(15)
+        title = QLabel("馃巵 鎶藉彇浠婃棩涓撳睘璇楁瓕鐩茬洅")
+        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        title.setStyleSheet("font-size: 16px; margin-bottom: 5px;")
+        layout.addWidget(title)
+        desc = QLabel("鐩茬洅鍐呭惈涓轰笉鍚屽璞＄壒鍒剁殑涓撳睘璇楁瓕锛孿n涔熻浼氭湁鎰忔兂涓嶅埌鐨勬儕鍠滃摝锛?)
+        desc.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        desc.setStyleSheet("font-size: 13px; color: #666; font-weight: normal; margin-bottom: 15px;")
+        layout.addWidget(desc)
+        form_layout = QFormLayout()
+        self.type_combo = QComboBox()
+        self.type_combo.addItems(["鐩查€夛紙瀹屽叏闅忔満锛?, "涓撳睘鎯呰瘲锛堣禒鎭嬩汉锛?, "涓撳睘璧犺█锛堣禒鐭ュ繁锛?, "浠婃棩杩愬娍锛堢粰鑷繁锛?])
+        form_layout.addRow("鐩茬洅绫诲瀷:", self.type_combo)
+        layout.addLayout(form_layout)
+        btn_layout = QHBoxLayout()
+        self.submit_btn = QPushButton("鎷嗗紑鐩茬洅")
+        self.submit_btn.clicked.connect(self.accept)
+        self.cancel_btn = QPushButton("鍙栨秷")
+        self.cancel_btn.setStyleSheet("background-color: #E0E0E0; color: #555;")
+        self.cancel_btn.clicked.connect(self.reject)
+        btn_layout.addWidget(self.cancel_btn)
+        btn_layout.addWidget(self.submit_btn)
+        layout.addLayout(btn_layout)
+    def get_box_type(self) -> str:
+        return self.type_combo.currentText()
+class CustomGreetingDialog(QDialog):
+    """AI璐鸿瘝/瑾撹瘝瀹氬埗寮圭獥"""
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("涓撳睘璐鸿瘝瀹氬埗")
+        self.setFixedSize(380, 380)
+        self.setStyleSheet("""
+            QDialog { background-color: #F8F4ED; }
+            QLabel { color: #4A6F72; font-size: 14px; font-family: 'Microsoft YaHei UI'; font-weight: bold; }
+            QLineEdit, QComboBox { padding: 6px; border: 1px solid #C4D6D6; border-radius: 6px; background-color: white; font-family: 'Microsoft YaHei UI'; color: #333; }
+            QPushButton { background-color: #5C888B; color: white; border: none; border-radius: 8px; padding: 8px 16px; font-family: 'Microsoft YaHei UI'; font-weight: bold; }
+            QPushButton:hover { background-color: #4F7A7D; }
+        """)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(20, 20, 20, 20)
+        layout.setSpacing(15)
+        title = QLabel("鉁嶏笍 AI 璐鸿瘝瀹氬埗")
+        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        title.setStyleSheet("font-size: 18px; margin-bottom: 10px;")
+        layout.addWidget(title)
+        form_layout = QFormLayout()
+        form_layout.setSpacing(12)
+        self.scene_combo = QComboBox()
+        self.scene_combo.addItems(["濠氱ぜ瑾撹瘝/绁濈", "闀胯緢瀵垮璐鸿瘝", "閲戞棰樺悕绁濈", "婊℃湀/鐧炬棩瀹?, "寮€涓氬ぇ鍚夎春璇?])
+        form_layout.addRow("瀹氬埗鍦烘櫙:", self.scene_combo)
+        self.names_input = QLineEdit()
+        self.names_input.setPlaceholderText("濡傦細鏂伴儙寮犱笁銆佹柊濞樻潕鍥涳紝鎴栨潕鐖风埛")
+        form_layout.addRow("涓?瑙?鍚?", self.names_input)
+        self.elements_input = QLineEdit()
+        self.elements_input.setPlaceholderText("濡傦細鐩歌瘑浜庤タ婀栵紝鍠滄姊呰姳绛?)
+        form_layout.addRow("鏍稿績鍏冪礌:", self.elements_input)
+        self.style_combo = QComboBox()
+        self.style_combo.addItems(["鍞編鍙ら", "搴勯噸鍏搁泤", "鍠滃簡鐑儓", "娓呮柊闅芥案"])
+        form_layout.addRow("鏂囧瓧椋庢牸:", self.style_combo)
+        layout.addLayout(form_layout)
+        btn_layout = QHBoxLayout()
+        self.submit_btn = QPushButton("寮€濮嬪垱浣?)
+        self.submit_btn.clicked.connect(self.accept)
+        self.cancel_btn = QPushButton("鍙栨秷")
+        self.cancel_btn.setStyleSheet("background-color: #E0E0E0; color: #555;")
+        self.cancel_btn.clicked.connect(self.reject)
+        btn_layout.addWidget(self.cancel_btn)
+        btn_layout.addWidget(self.submit_btn)
+        layout.addLayout(btn_layout)
+    def get_custom_data(self) -> dict:
+        return {
+            "scene": self.scene_combo.currentText(),
+            "names": self.names_input.text().strip() or "鏈寚瀹氬悕瀛?,
+            "elements": self.elements_input.text().strip() or "鏃犵壒娈婂厓绱?,
+            "style": self.style_combo.currentText()
+        }
+# ============================================================
+#   閫氱敤缁撴灉灞曠ず鍩虹被
+# ============================================================
+class FeatureResultDialog(QDialog):
+    """
+    閫氱敤鐨勫姛鑳界粨鏋滃睍绀虹獥鍙ｅ熀绫汇€?
+    瀛愮被鍙渶瀹炵幇锛?
+      - _build_loading_content(): 杩斿洖 loading 鐘舵€佷笅鐨勬彁绀烘枃瀛?鍥炬爣
+      - _build_result_display(text): 灏?API 杩斿洖鏂囧瓧娓叉煋鍒扮粨鏋滃尯
+      - _window_title(): 绐楀彛宸︿笂瑙掓爣棰?
+      - _accent_color(): 涓婚寮鸿皟鑹诧紙鍗佸叚杩涘埗锛?
+    """
+    def __init__(self, prompt: str, parent=None):
+        super().__init__(parent)
+        self.prompt = prompt
+        self._drag_pos = None
+        self._result_text = ""
+        # 绐楀彛灞炴€?
+        self.setFixedSize(520, 480)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Dialog)
+        # ---- 鍒涘缓 API 瀹炰緥 ----
+        self.api = ModelAPI(config.API_KEY, config.BASE_URL, config.MODEL_NAME)
+        # ---- 鏋勫缓 UI ----
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        self.bg_frame = QFrame(self)
+        self.bg_frame.setStyleSheet(f"""
+            QFrame {{
+                background-color: #1a1a2e;
+                border-radius: 16px;
+                border: 1px solid {self._accent_color()};
+            }}
+        """)
+        shadow = QGraphicsDropShadowEffect(self)
+        shadow.setBlurRadius(25)
+        shadow.setColor(QColor(0, 0, 0, 160))
+        shadow.setOffset(0, 6)
+        self.bg_frame.setGraphicsEffect(shadow)
+        root.addWidget(self.bg_frame)
+        self.inner_layout = QVBoxLayout(self.bg_frame)
+        self.inner_layout.setContentsMargins(24, 18, 24, 18)
+        self.inner_layout.setSpacing(12)
+        # -- 椤舵爮锛氭爣棰?+ 鍏抽棴 --
+        top = QHBoxLayout()
+        title_lbl = QLabel(self._window_title())
+        title_lbl.setStyleSheet(f"color: #f0e6d2; font-size: 17px; font-weight: bold; font-family: 'Kaiti', '妤蜂綋', serif;")
+        close_btn = QPushButton("脳")
+        close_btn.setFixedSize(26, 26)
+        close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        close_btn.setStyleSheet("QPushButton { background: transparent; color: #888; font-size: 18px; border: none; } QPushButton:hover { color: #fff; }")
+        close_btn.clicked.connect(self.reject)
+        top.addWidget(title_lbl)
+        top.addStretch()
+        top.addWidget(close_btn)
+        self.inner_layout.addLayout(top)
+        # -- 鍒嗛殧绾?--
+        line = QFrame()
+        line.setFrameShape(QFrame.Shape.HLine)
+        line.setStyleSheet(f"background-color: {self._accent_color()}; max-height: 1px; margin: 2px 0;")
+        self.inner_layout.addWidget(line)
+        # -- 涓诲唴瀹瑰尯 --
+        self.content_label = QLabel()
+        self.content_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.content_label.setWordWrap(True)
+        self.content_label.setStyleSheet("""
+            QLabel {
+                color: #e5e5e5;
+                font-size: 18px;
+                font-family: 'Kaiti', '妤蜂綋', 'STKaiti', serif;
+                line-height: 1.8;
+                padding: 16px;
+            }
+        """)
+        self.inner_layout.addWidget(self.content_label, 1)
+        # -- 搴曢儴鎸夐挳鍖?--
+        self.btn_bar = QHBoxLayout()
+        self.btn_bar.setSpacing(12)
+        self.copy_btn = QPushButton("馃搵 澶嶅埗鍐呭")
+        self.copy_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.copy_btn.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {self._accent_color()}; color: white; border: none;
+                border-radius: 8px; padding: 8px 20px; font-family: 'Microsoft YaHei UI'; font-weight: bold;
+            }}
+            QPushButton:hover {{ background-color: {self._accent_hover()}; }}
+        """)
+        self.copy_btn.clicked.connect(self._copy_result)
+        self.copy_btn.hide()  # loading 鏃堕殣钘?
+        self.close_btn_bottom = QPushButton("鍏抽棴")
+        self.close_btn_bottom.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.close_btn_bottom.setStyleSheet("""
+            QPushButton {
+                background-color: rgba(255,255,255,0.1); color: #aaa; border: 1px solid rgba(255,255,255,0.15);
+                border-radius: 8px; padding: 8px 20px; font-family: 'Microsoft YaHei UI';
+            }
+            QPushButton:hover { background-color: rgba(255,255,255,0.2); color: #fff; }
+        """)
+        self.close_btn_bottom.clicked.connect(self.reject)
+        self.btn_bar.addStretch()
+        self.btn_bar.addWidget(self.copy_btn)
+        self.btn_bar.addWidget(self.close_btn_bottom)
+        self.btn_bar.addStretch()
+        self.inner_layout.addLayout(self.btn_bar)
+        # 鏄剧ず loading
+        self._show_loading()
+        # 鍚姩 API 璋冪敤
+        QTimer.singleShot(100, self._call_api)
+    # ---------- 瀛愮被鍙鍐?----------
+    def _window_title(self) -> str:
+        return "鍔熻兘缁撴灉"
+    def _accent_color(self) -> str:
+        return "#5c888b"
+    def _accent_hover(self) -> str:
+        return "#4f7a7d"
+    def _loading_text(self) -> str:
+        return "姝ｅ湪鐢熸垚涓?.."
+    def _loading_emoji(self) -> str:
+        return "鈴?
+    # ---------- 鍐呴儴閫昏緫 ----------
+    def _show_loading(self):
+        """鏄剧ず loading 鐘舵€侊紝甯﹀姩鎬佺渷鐣ュ彿鍔ㄧ敾"""
+        self._loading_dots = 0
+        self._loading_base = self._loading_text().rstrip(".")
+        self.content_label.setText(
+            f"<div style='text-align:center; padding-top: 80px;'>"
+            f"<span style='font-size: 48px;'>{self._loading_emoji()}</span><br><br>"
+            f"<span style='font-size: 16px; color: #a0a0a0;'>{self._loading_text()}</span>"
+            f"</div>"
+        )
+        self._loading_timer = QTimer(self)
+        self._loading_timer.timeout.connect(self._animate_loading)
+        self._loading_timer.start(500)
+    def _animate_loading(self):
+        self._loading_dots = (self._loading_dots + 1) % 4
+        dots = "." * self._loading_dots
+        self.content_label.setText(
+            f"<div style='text-align:center; padding-top: 80px;'>"
+            f"<span style='font-size: 48px;'>{self._loading_emoji()}</span><br><br>"
+            f"<span style='font-size: 16px; color: #a0a0a0;'>{self._loading_base}{dots}</span>"
+            f"</div>"
+        )
+    def _call_api(self):
+        system_prompt = getattr(config, "SYSTEM_PROMPT", "")
+        messages = []
+        if system_prompt:
+            messages.append({"role": "system", "content": system_prompt})
+        messages.append({"role": "user", "content": self.prompt})
+        self.api.chat(
+            messages=messages,
+            on_success=self._on_api_success,
+            on_error=self._on_api_error,
+            web_search=False,
+        )
+    def _on_api_success(self, response: dict):
+        self._loading_timer.stop()
+        self._result_text = self.api.get_response_text(response)
+        self._display_result(self._result_text)
+        self.copy_btn.show()
+    def _on_api_error(self, error_msg: str):
+        self._loading_timer.stop()
+        self.content_label.setText(
+            f"<div style='text-align:center; padding-top: 60px;'>"
+            f"<span style='font-size: 36px;'>馃様</span><br><br>"
+            f"<span style='font-size: 14px; color: #e57373;'>鐢熸垚澶辫触</span><br>"
+            f"<span style='font-size: 12px; color: #999;'>{error_msg}</span>"
+            f"</div>"
+        )
+    def _display_result(self, text: str):
+        """灏嗙粨鏋滄枃瀛楁覆鏌撳埌 content_label锛屽瓙绫诲彲瑕嗗啓浠ヨ嚜瀹氫箟鎺掔増"""
+        formatted = text.replace("\n", "<br>")
+        self.content_label.setText(
+            f"<div style='text-align: center; line-height: 1.8;'>"
+            f"<span style='font-size: 18px; color: #e5e5e5;'>{formatted}</span>"
+            f"</div>"
+        )
+    def _copy_result(self):
+        if self._result_text:
+            clipboard = QApplication.clipboard()
+            clipboard.setText(self._result_text)
+            self.copy_btn.setText("鉁?宸插鍒?)
+            QTimer.singleShot(2000, lambda: self.copy_btn.setText("馃搵 澶嶅埗鍐呭"))
+    # ---------- 鎷栨嫿鏀寔 ----------
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._drag_pos = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
+            event.accept()
+    def mouseMoveEvent(self, event):
+        if event.buttons() == Qt.MouseButton.LeftButton and self._drag_pos is not None:
+            self.move(event.globalPosition().toPoint() - self._drag_pos)
+            event.accept()
+    def mouseReleaseEvent(self, event):
+        self._drag_pos = None
+        event.accept()
+# ============================================================
+#   璇楄瘝鐩茬洅 缁撴灉灞曠ず绐楀彛
+# ============================================================
+class BlindBoxResultDialog(FeatureResultDialog):
+    """璇楄瘝鐩茬洅鐙珛缁撴灉灞曠ず"""
+    def _window_title(self) -> str:
+        return "馃巵 璇楁瓕鐩茬洅"
+    def _accent_color(self) -> str:
+        return "#c0392b"
+    def _accent_hover(self) -> str:
+        return "#a93226"
+    def _loading_text(self) -> str:
+        return "姝ｅ湪鎷嗗紑鐩茬洅..."
+    def _loading_emoji(self) -> str:
+        return "馃巵"
+    def _display_result(self, text: str):
+        formatted = text.replace("\n", "<br>")
+        self.content_label.setText(
+            f"<div style='text-align: center; line-height: 2.0;'>"
+            f"<span style='font-size: 14px; color: #e8a87c;'>鈥斺€?鐩茬洅璇楁瓕 鈥斺€?/span><br><br>"
+            f"<span style='font-size: 18px; color: #f0e6d2;'>{formatted}</span>"
+            f"</div>"
+        )
+# ============================================================
+#   鍗犲崪 缁撴灉灞曠ず绐楀彛
+# ============================================================
+class DivinationResultDialog(FeatureResultDialog):
+    """鍗犲崪缁撴灉鐙珛灞曠ず"""
+    def _window_title(self) -> str:
+        return "馃敭 杩愬娍绛炬枃"
+    def _accent_color(self) -> str:
+        return "#8e44ad"
+    def _accent_hover(self) -> str:
+        return "#7d3c98"
+    def _loading_text(self) -> str:
+        return "姝ｅ湪鎽囩闂崷..."
+    def _loading_emoji(self) -> str:
+        return "馃敭"
+    def _display_result(self, text: str):
+        formatted = text.replace("\n", "<br>")
+        self.content_label.setText(
+            f"<div style='text-align: center; line-height: 2.0;'>"
+            f"<span style='font-size: 14px; color: #bb8fce;'>鈥斺€?绛?鏂?鈥斺€?/span><br><br>"
+            f"<span style='font-size: 17px; color: #f0e6d2;'>{formatted}</span>"
+            f"</div>"
+        )
+# ============================================================
+#   璐鸿瘝瀹氬埗 缁撴灉灞曠ず绐楀彛
+# ============================================================
+class CustomGreetingResultDialog(FeatureResultDialog):
+    """璐鸿瘝瀹氬埗缁撴灉鐙珛灞曠ず"""
+    def _window_title(self) -> str:
+        return "鉁嶏笍 涓撳睘璐鸿瘝"
+    def _accent_color(self) -> str:
+        return "#d4a574"
+    def _accent_hover(self) -> str:
+        return "#c49464"
+    def _loading_text(self) -> str:
+        return "姝ｅ湪鎸ユ鍒涗綔..."
+    def _loading_emoji(self) -> str:
+        return "鉁嶏笍"
+    def _display_result(self, text: str):
+        formatted = text.replace("\n", "<br>")
+        self.content_label.setText(
+            f"<div style='text-align: center; line-height: 2.0;'>"
+            f"<span style='font-size: 14px; color: #d4a574;'>鈥斺€?璐?璇?鈥斺€?/span><br><br>"
+            f"<span style='font-size: 17px; color: #f0e6d2;'>{formatted}</span>"
+            f"</div>"
+        )
+"""
+妗屽疇涓讳綋 UI 绫?
+鏃犺竟妗嗐€佽儗鏅€忔槑銆佷繚鎸佸湪鏈€椤跺眰
+鍖呭惈锛氬彸涓嬭鍑虹敓銆佹嫋鎷姐€侀噸鍔涗笅钀姐€佸簳閮ㄦ按骞虫极姝ャ€佸彸閿彍鍗曚笌鑱婂ぉ寮圭獥
+"""
+from typing import Optional
+import os
+import json
+import random
+from PySide6.QtCore import Qt, QTimer, QPoint, QPropertyAnimation, QEasingCurve, Signal
+from PySide6.QtGui import QMouseEvent, QMovie, QPixmap, QAction, QColor
+from PySide6.QtWidgets import QApplication, QLabel, QMenu, QMessageBox, QWidget, QVBoxLayout, QGraphicsDropShadowEffect
+import config
+from ui_chat import ChatDialog
+from audio_player import AudioPlayer
+from utils import get_base_path
+class PetLabel(QLabel):
+    """妗屽疇灞曠ず灞傦細鍖哄垎鐐瑰嚮 / 鎷栨嫿 / 鍙抽敭鑿滃崟"""
+    leftClicked = Signal()
+    beginDrag = Signal(QPoint)  # global_pos
+    dragging = Signal(QPoint)  # global_pos
+    endDrag = Signal()
+    rightClicked = Signal(QPoint)  # global_pos
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self._press_global: Optional[QPoint] = None
+        self._drag_started = False
+        self._long_press_ready = False
+        self._long_press_timer = QTimer(self)
+        self._long_press_timer.setSingleShot(True)
+        self._long_press_timer.timeout.connect(self._on_long_press_ready)
+    def _on_long_press_ready(self) -> None:
+        self._long_press_ready = True
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.RightButton:
+            self.rightClicked.emit(event.globalPosition().toPoint())
+            event.accept()
+            return
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._press_global = event.globalPosition().toPoint()
+            self._drag_started = False
+            self._long_press_ready = False
+            self._long_press_timer.start(180)
+            event.accept()
+            return
+        super().mousePressEvent(event)
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        if self._press_global is None:
+            super().mouseMoveEvent(event)
+            return
+        cur = event.globalPosition().toPoint()
+        if not self._drag_started:
+            moved = (cur - self._press_global).manhattanLength()
+            if self._long_press_ready and moved >= 6:
+                self._drag_started = True
+                self.beginDrag.emit(self._press_global)
+        if self._drag_started:
+            self.dragging.emit(cur)
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton and self._press_global is not None:
+            self._long_press_timer.stop()
+            if self._drag_started:
+                self.endDrag.emit()
+            else:
+                self.leftClicked.emit()
+            self._press_global = None
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+class BubbleWidget(QWidget):
+    """涓诲姩鍙戣捣鐨勭鏅皬姘旀场"""
+    clicked = Signal(str)
+    def __init__(self, text: str, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.text_content = text
+        self.setWindowFlags(
+            Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.Tool
+        )
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(10, 10, 10, 10)
+        self.label = QLabel(text)
+        self.label.setWordWrap(True)
+        self.label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.label.setStyleSheet(
+            """
+            QLabel {
+                background-color: #F8F4ED;
+                border: 2px solid #5C888B;
+                border-radius: 12px;
+                padding: 10px;
+                color: #333333;
+                font-family: "Microsoft YaHei UI";
+                font-size: 13px;
+            }
+            """
+        )
+        shadow = QGraphicsDropShadowEffect(self)
+        shadow.setBlurRadius(15)
+        shadow.setOffset(0, 4)
+        shadow.setColor(QColor(0, 0, 0, 80))
+        self.label.setGraphicsEffect(shadow)
+        layout.addWidget(self.label)
+        # 10绉掑悗鑷姩娑堝け
+        QTimer.singleShot(10000, self.close)
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit(self.text_content)
+            self.close()
+            event.accept()
+        else:
+            super().mousePressEvent(event)
+class PetWidget(QWidget):
+    """妗屽疇涓讳綋绐楀彛"""
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        # 绐楀彛灞炴€э細鏃犺竟妗嗐€侀€忔槑銆佷繚鎸佺疆椤躲€佷笉鍗犱换鍔℃爮
+        self.setWindowFlags(
+            Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.Tool
+        )
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        # 灏哄涓庤儗鏅?
+        self.setFixedSize(*config.PET_SIZE)
+        self.setStyleSheet("QWidget { background: transparent; }")
+        # 绉诲姩 / 鐗╃悊鐩稿叧
+        self.is_moving = False
+        self._walk_timer = QTimer(self)
+        self._walk_timer.setSingleShot(True)
+        self._walk_timer.timeout.connect(self._start_idle_hover)
+        self._walk_direction = random.choice([-1, 1])
+        self.move_animation: Optional[QPropertyAnimation] = None
+        self.fall_animation: Optional[QPropertyAnimation] = None
+        # 鑱婂ぉ瀵硅瘽妗嗕笌涓诲姩姘旀场
+        self.chat_dialog: Optional[ChatDialog] = None
+        self.bubble: Optional[BubbleWidget] = None
+        self._bubble_timer = QTimer(self)
+        self._bubble_timer.timeout.connect(self._show_random_bubble)
+        self._bubble_timer.start(10000)  # 姣?10 绉掑皾璇曞脊涓€娆＄鏅?
+        # 鎷栨嫿鐘舵€?
+        self._dragging = False
+        self._drag_offset = QPoint(0, 0)
+        # 鍒囨崲瑙掕壊鏃剁殑璇煶鎾斁鍣?
+        self.switch_audio_player = AudioPlayer()
+        self.switch_audio_player.playback_started.connect(self._on_audio_playback_started)
+        self.switch_audio_player.playback_finished.connect(self._on_audio_playback_finished)
+        # 鐘舵€佹満
+        self.current_state = "IDLE"  # IDLE, SLEEP, SPEAKING
+        self._current_scale = 1.0    # 鍏ㄥ眬缂╂斁鍥犲瓙
+        # 鍒濆鍖?
+        self._init_position()
+        self._init_ui()
+        self._start_idle_hover()
+    # ---------- 鍒濆鍖?----------
+    def _init_position(self) -> None:
+        """鍑虹敓鍦ㄥ睆骞曞彸涓嬭"""
+        screen = QApplication.primaryScreen()
+        avail = screen.availableGeometry()
+        margin = 40
+        x = avail.x() + avail.width() - self.width() - margin
+        y = avail.y() + avail.height() - self.height() - margin
+        self.move(x, y)
+    def _init_ui(self) -> None:
+        """鍒濆鍖?UI"""
+        self.pet_label = PetLabel(self)
+        self.pet_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.pet_label.setGeometry(0, 0, self.width(), self.height())
+        self.pet_label.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.pet_label.leftClicked.connect(self._on_pet_clicked)
+        self.pet_label.beginDrag.connect(self._on_begin_drag)
+        self.pet_label.dragging.connect(self._on_dragging)
+        self.pet_label.endDrag.connect(self._on_end_drag)
+        self.pet_label.rightClicked.connect(self._show_context_menu)
+        self._load_or_render_pet_avatar()
+    def _change_state(self, new_state: str, force: bool = False) -> None:
+        """缁熶竴鐨勭姸鎬佹満鍒囨崲鍏ュ彛"""
+        if self.current_state == new_state and not force:
+            return
+        self.current_state = new_state
+        # 鍋滄鎵€鏈夊厛鍓嶇殑杩愬姩鍜屽姩鐢?
+        self._stop_all_motion()
+        if new_state == "IDLE":
+            self._load_or_render_pet_avatar("idle")
+            self._start_idle_hover()
+        elif new_state == "SLEEP":
+            self._start_sleep_sequence()
+        elif new_state == "SPEAKING":
+            self._load_or_render_pet_avatar("speaking")
+    def _start_sleep_sequence(self) -> None:
+        """鐫＄湢涓ら樁娈碉細鍏堟挱涓€娆″叆鐫¤繃娓″姩鐢伙紝鍐嶅惊鐜潯鐪犲姩鐢?""
+        # 灏濊瘯鍔犺浇杩囨浮鍔ㄧ敾 (sleep_start)
+        pet_image = getattr(config, "PET_IMAGE", "avatars/liqingzhao.png")
+        _BASE_DIR = get_base_path()
+        char_base = pet_image.rsplit('.', 1)[0]
+        transition_path = os.path.join(_BASE_DIR, f"{char_base}_sleep_start.gif")
+        if os.path.exists(transition_path):
+            self._load_or_render_pet_avatar("sleep_start")
+            movie = self.pet_label.movie()
+            if movie:
+                # 蹇呴』杩炴帴 finished 鎴栬€呴€氳繃 frameChanged 鐩戞帶
+                movie.frameChanged.connect(self._on_sleep_enter_frame)
+                return
+        # 娌℃湁杩囨浮鍔ㄧ敾锛岀洿鎺ユ挱鏀惧惊鐜潯鐪?
+        self._load_or_render_pet_avatar("sleep")
+    def _on_sleep_enter_frame(self, frame_number: int) -> None:
+        """杩囨浮鍔ㄧ敾鎾畬涓€杞悗锛屽垏鎹㈠埌寰幆鐫＄湢鍔ㄧ敾"""
+        movie = self.pet_label.movie()
+        if not movie:
+            return
+        fc = movie.frameCount()
+        # 褰撳埌杈炬渶鍚庝竴甯ф椂锛堟垨鑰呮湁浜?GIF frameCount 鑾峰彇涓嶅埌鏃讹紝鍙互鍦ㄥ惊鐜噸鏂板紑濮嬫椂鎴柇锛?
+        if fc > 0 and frame_number >= fc - 1:
+            movie.frameChanged.disconnect(self._on_sleep_enter_frame)
+            movie.stop()
+            # 浠呭湪浠嶅浜?SLEEP 鐘舵€佹椂鍒囨崲锛堝彲鑳藉凡琚敜閱掞級
+            if self.current_state == "SLEEP":
+                self._load_or_render_pet_avatar("sleep")
+    def _load_or_render_pet_avatar(self, state_name: str = "idle", _skip_display_config: bool = False) -> None:
+        """鏍规嵁鐘舵€佸姞杞藉搴旂殑 GIF 鎴?PNG銆傚鏋滄病鏈夊搴旂姸鎬佽祫婧愶紝鍒欏洖閫€鍒伴粯璁よ祫婧?""
+        # 娓呴櫎涔嬪墠鐨?movie
+        if self.pet_label.movie():
+            self.pet_label.movie().stop()
+            self.pet_label.setMovie(None)
+        pet_image = getattr(config, "PET_IMAGE", "avatars/liqingzhao.png")
+        # 浣跨敤 get_base_path 鑾峰彇鍩虹璺緞锛堝吋瀹规墦鍖呮ā寮忥級
+        _BASE_DIR = get_base_path()
+        # 灏濊瘯鍓ョ鎵╁睍鍚嶏紝鏋勫缓 {character_id}_{state_name}.gif (.png) 绛夋牸寮?
+        char_base = pet_image.rsplit('.', 1)[0]
+        # 濡傛灉 pet_image 鏄?avatars/liqingzhao.png, char_base 浼氭槸 avatars/liqingzhao
+        candidates = [
+            os.path.join(_BASE_DIR, f"{char_base}_{state_name}.gif"),
+            os.path.join(_BASE_DIR, f"{char_base}_{state_name}.png"),
+            os.path.join(_BASE_DIR, f"{state_name}.gif"),
+            os.path.join(_BASE_DIR, f"{state_name}.png"),
+        ]
+        # 濡傛灉涓嶆槸 idle 鐘舵€侊紝鍥為€€鍒?idle 鍔ㄧ敾锛堟病鏈変笓灞炲姩鐢绘椂鐢ㄥ緟鏈哄姩鐢讳唬鏇匡級
+        if state_name != "idle":
+            candidates.extend([
+                os.path.join(_BASE_DIR, f"{char_base}_idle.gif"),
+                os.path.join(_BASE_DIR, f"{char_base}_idle.png"),
+            ])
+        candidates.extend([
+            os.path.join(_BASE_DIR, pet_image.replace('.png', '.gif')),
+            os.path.join(_BASE_DIR, pet_image),
+        ])
+        path = next((p for p in candidates if os.path.exists(p)), None)
+        # 璇诲彇鏄剧ず閰嶇疆
+        disp = load_display_config().get(config.CHARACTER_ID, {}).get(state_name, {})
+        scale_w = (disp.get("w", 100) / 100.0) * self._current_scale
+        scale_h = (disp.get("h", 100) / 100.0) * self._current_scale
+        ct = int(disp.get("ct", 0) * self._current_scale)
+        cb = int(disp.get("cb", 0) * self._current_scale)
+        cl = int(disp.get("cl", 0) * self._current_scale)
+        cr = int(disp.get("cr", 0) * self._current_scale)
+        offset_x = int(disp.get("x", 0) * self._current_scale)
+        offset_y = int(disp.get("y", 0) * self._current_scale)
+        if path and path.lower().endswith(".gif"):
+            movie = QMovie(path)
+            # 璇诲彇 GIF 鍘熷灏哄锛屾寜姣斾緥缂╂斁鍒?PET_SIZE 鑼冨洿鍐?
+            movie.jumpToFrame(0)
+            original_size = movie.currentImage().size()
+            if original_size.width() > 0 and original_size.height() > 0:
+                from PySide6.QtCore import QSize
+                target = QSize(config.PET_SIZE[0], config.PET_SIZE[1])
+                base_scaled = original_size.scaled(target, Qt.AspectRatioMode.KeepAspectRatio)
+                # 搴旂敤鐙珛瀹介珮缂╂斁
+                final_w = int(base_scaled.width() * scale_w)
+                final_h = int(base_scaled.height() * scale_h)
+                movie.setScaledSize(QSize(final_w, final_h))
+                # 瑁佸壀 + 搴曢儴涓績閿氱偣
+                vis_w = max(10, final_w - cl - cr)
+                vis_h = max(10, final_h - ct - cb)
+                old_bottom_center_x = self.x() + self.width() // 2
+                old_bottom = self.y() + self.height()
+                self.setFixedSize(vis_w, vis_h)
+                self.pet_label.setGeometry(-cl, -ct, final_w, final_h)
+                new_x = old_bottom_center_x - vis_w // 2 + offset_x
+                new_y = old_bottom - vis_h + offset_y
+                self.move(new_x, new_y)
+            else:
+                movie.setScaledSize(self.size())
+            self.pet_label.setMovie(movie)
+            self.pet_label.setStyleSheet("background: transparent;")
+            movie.start()
+            return
+        if path and path.lower().endswith(".png"):
+            pixmap = QPixmap(path)
+            if not pixmap.isNull():
+                scaled = pixmap.scaled(
+                    int(config.PET_SIZE[0] * self._current_scale),
+                    int(config.PET_SIZE[1] * self._current_scale),
+                    Qt.AspectRatioMode.KeepAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation,
+                )
+                self.setFixedSize(scaled.width(), scaled.height())
+                self.pet_label.setGeometry(0, 0, scaled.width(), scaled.height())
+                self.pet_label.setPixmap(scaled)
+                self.pet_label.setStyleSheet("background: transparent;")
+                return
+        # 鍗犱綅锛氬崐閫忔槑闈掔豢鑹插渾褰?+ 鈥滄竻鈥?
+        size = min(self.width(), self.height())
+        radius = size // 2
+        # 鏍规嵁鐘舵€佹樉绀轰笉鍚岀殑瀛?
+        fallback = getattr(config, "FALLBACK_TEXT", "娓呯収")
+        state_text_map = {
+            "idle": fallback,
+            "speaking": fallback,
+            "sleep": "Zzz"
+        }
+        text = state_text_map.get(state_name, fallback)
+        self.pet_label.setText(text)
+        theme = getattr(config, "THEME_COLOR", "rgba(92, 170, 172, 180)")
+        self.pet_label.setStyleSheet(
+            f"""
+            QLabel {{
+                background-color: {theme};
+                border-radius: {radius}px;
+                color: rgba(255, 255, 255, 235);
+                font-size: 30px;
+                font-weight: 700;
+                font-family: "Microsoft YaHei UI", "Microsoft YaHei", "SimSun";
+                letter-spacing: 2px;
+            }}
+            """
+        )
+    # ---------- 搴曢儴姘村钩婕 ----------
+   # ---------- 骞虫粦婕父涓庡惛闄勯€昏緫 ----------
+    def _start_idle_hover(self) -> None:
+        """骞虫粦鐨勯殢鏈哄懠鍚?婕父锛堝緟鏈虹姸鎬侊級"""
+        if self.chat_dialog or self._dragging:
+            return
+        cur = self.pos()
+        avail = QApplication.primaryScreen().availableGeometry()
+        # 浜х敓涓€涓井灏忕殑闅忔満鍋忕Щ锛屾ā鎷熲€滃懠鍚糕€濇垨鈥滄紓娴€?(灏忚寖鍥村唴缂撴參绉诲姩)
+        dx = random.randint(-15, 15)
+        dy = random.randint(-20, 20)
+        # 涓ユ牸鐨勮竟鐣屾娴嬶細纭繚妗屽疇鍔犱笂鑷韩鐨勫楂樼粷瀵逛笉浼氳秴鍑哄睆骞曡寖鍥?
+        target_x = max(avail.x(), min(avail.x() + avail.width() - self.width(), cur.x() + dx))
+        target_y = max(avail.y(), min(avail.y() + avail.height() - self.height(), cur.y() + dy))
+        self.move_animation = QPropertyAnimation(self, b"pos")
+        # 绉诲姩鏃堕棿璁鹃暱涓€浜涳紙2~4绉掞級锛屾樉寰楅潪甯稿钩婊戠紦鎱紝鎷掔粷鎶芥悙
+        self.move_animation.setDuration(random.randint(2000, 4000))
+        self.move_animation.setStartValue(cur)
+        self.move_animation.setEndValue(QPoint(target_x, target_y))
+        # 浣跨敤 InOutSine 鏇茬嚎锛岀被浼间簬鑷劧鍛煎惛鐨勪笣婊戞劅
+        self.move_animation.setEasingCurve(QEasingCurve.Type.InOutSine)
+        self.move_animation.finished.connect(self._start_idle_hover)
+        self.move_animation.start()
+    def _stop_all_motion(self) -> None:
+        """鍋滄鎵€鏈夎繍鍔?""
+        if self.move_animation:
+            self.move_animation.stop()
+        self.is_moving = False
+    def _on_begin_drag(self, press_global: QPoint) -> None:
+        self._stop_all_motion()
+        self._dragging = True
+        self._drag_offset = press_global - self.frameGeometry().topLeft()
+        self.pet_label.setCursor(Qt.CursorShape.ClosedHandCursor)
+    def _on_dragging(self, global_pos: QPoint) -> None:
+        if not self._dragging:
+            return
+        target = global_pos - self._drag_offset
+        avail = QApplication.primaryScreen().availableGeometry()
+        # 鎷栨嫿鏃朵篃杩涜涓ユ牸鐨勮竟鐣岄檺鍒?
+        x = max(avail.x(), min(avail.x() + avail.width() - self.width(), target.x()))
+        y = max(avail.y(), min(avail.y() + avail.height() - self.height(), target.y()))
+        self.move(x, y)
+    def _on_end_drag(self) -> None:
+        if not self._dragging:
+            return
+        self._dragging = False
+        self.pet_label.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._apply_edge_snap()
+    def _apply_edge_snap(self) -> None:
+        """鏉惧紑榧犳爣鍚庯紝濡傛灉鍦ㄥ睆骞曡竟缂橈紝骞虫粦鍚搁檮杩囧幓"""
+        cur = self.pos()
+        avail = QApplication.primaryScreen().availableGeometry()
+        # 璁＄畻璺濈宸﹀彸杈圭紭鐨勮窛绂?
+        dist_left = cur.x() - avail.x()
+        dist_right = (avail.x() + avail.width()) - (cur.x() + self.width())
+        target_x = cur.x()
+        snap_threshold = 80  # 璺濈杈圭紭 80px 浠ュ唴瑙﹀彂鍚搁檮
+        if dist_left < snap_threshold:
+            target_x = avail.x()
+        elif dist_right < snap_threshold:
+            target_x = avail.x() + avail.width() - self.width()
+        if target_x != cur.x():
+            self._stop_all_motion()
+            self.move_animation = QPropertyAnimation(self, b"pos")
+            self.move_animation.setDuration(300) # 鍚搁檮鍔ㄧ敾杈冨揩 (300姣)
+            self.move_animation.setStartValue(cur)
+            self.move_animation.setEndValue(QPoint(target_x, cur.y()))
+            self.move_animation.setEasingCurve(QEasingCurve.Type.OutQuad)
+            self.move_animation.finished.connect(lambda: self._change_state("IDLE"))
+            self.move_animation.start()
+        else:
+            # 濡傛灉涓嶅湪杈圭紭闄勮繎锛岀洿鎺ュ紑濮嬪緟鏈哄懠鍚稿姩鐢?
+            self._change_state("IDLE")
+    # ---------- 涓诲姩姘旀场涓庣鏅?----------
+    def _show_random_bubble(self) -> None:
+        if self.chat_dialog is not None and self.chat_dialog.isVisible():
+            return  # 姝ｅ湪鑱婂ぉ鏃朵笉寮规皵娉?
+        if self.bubble is not None and self.bubble.isVisible():
+            return
+        if self.current_state == "SLEEP":
+            # 鐫＄湢鏃朵笉寮规皵娉?
+            return
+        questions = getattr(config, "BUBBLE_QUESTIONS", [
+            "浣犲ソ锛屾湁浠€涔堟兂鑱婄殑鍚楋紵",
+        ])
+        text = random.choice(questions)
+        self.bubble = BubbleWidget(text)
+        self.bubble.setMaximumWidth(250)  # 闄愬埗鏈€澶у搴︼紝闃叉鍗曡杩囬暱
+        self.bubble.clicked.connect(self._on_bubble_clicked)
+        # 瀹氫綅鍦ㄦ瀹犱笂鏂瑰亸鍙?
+        pet_pos = self.pos()
+        self.bubble.adjustSize()
+        bx = pet_pos.x() + self.width() // 2
+        by = pet_pos.y() - self.bubble.height() + 20
+        # 闃叉姘旀场瓒呭嚭灞忓箷杈圭晫
+        avail = QApplication.primaryScreen().availableGeometry()
+        bx = max(avail.x(), min(bx, avail.x() + avail.width() - self.bubble.width()))
+        by = max(avail.y(), min(by, avail.y() + avail.height() - self.bubble.height()))
+        self.bubble.move(bx, by)
+        self.bubble.show()
+    def _update_bubble_position(self) -> None:
+        """鏍规嵁妗屽疇褰撳墠浣嶇疆鏇存柊姘旀场浣嶇疆"""
+        if self.bubble is None or not self.bubble.isVisible():
+            return
+        pet_pos = self.pos()
+        bx = pet_pos.x() + self.width() // 2
+        by = pet_pos.y() - self.bubble.height() + 20
+        avail = QApplication.primaryScreen().availableGeometry()
+        bx = max(avail.x(), min(bx, avail.x() + avail.width() - self.bubble.width()))
+        by = max(avail.y(), min(by, avail.y() + avail.height() - self.bubble.height()))
+        self.bubble.move(bx, by)
+    def moveEvent(self, event) -> None:
+        """妗屽疇绉诲姩鏃讹紝姘旀场璺熼殢"""
+        super().moveEvent(event)
+        self._update_bubble_position()
+    def _on_bubble_clicked(self, text: str) -> None:
+        self._stop_all_motion()
+        self._show_chat_dialog(initial_text=text, as_assistant_question=True)
+    # ---------- 鐐瑰嚮涓庤亰澶?----------
+    def _on_pet_clicked(self) -> None:
+        """宸﹂敭鍗曞嚮锛氬仠姝㈢Щ鍔紝鍛煎嚭鑱婂ぉ妗?""
+        if self.current_state == "SLEEP":
+            # 鐫＄湢鐘舵€佺偣鍑诲敜閱?
+            self._change_state("IDLE")
+            return
+        self._stop_all_motion()
+        if self.bubble:
+            self.bubble.close()
+        self._show_chat_dialog()
+    def _show_chat_dialog(self, initial_text: str = "", as_assistant_question: bool = False) -> None:
+        if self.chat_dialog is not None and self.chat_dialog.isVisible():
+            # 鍥炲埌鍓嶅彴
+            self.chat_dialog.activateWindow()
+            if initial_text:
+                if as_assistant_question:
+                    self.chat_dialog._on_new_chat(initial_assistant_message=initial_text)
+                else:
+                    self.chat_dialog.input_bar.input_field.setText(initial_text)
+            return
+        self.chat_dialog = ChatDialog(None)
+        self.chat_dialog.closed.connect(self._on_chat_closed)
+        # 杩炴帴璇煶鎾斁鐘舵€佷互鏀寔璇磋瘽鍔ㄧ敾
+        self.chat_dialog.audio_player.playback_started.connect(self._on_audio_playback_started)
+        self.chat_dialog.audio_player.playback_finished.connect(self._on_audio_playback_finished)
+        pet_pos = self.pos()
+        dialog_x = pet_pos.x() + self.width() + 10
+        dialog_y = pet_pos.y()
+        screen_geo = QApplication.primaryScreen().geometry()
+        if dialog_x + self.chat_dialog.width() > screen_geo.width():
+            dialog_x = pet_pos.x() - self.chat_dialog.width() - 10
+        if dialog_y + self.chat_dialog.height() > screen_geo.height():
+            dialog_y = screen_geo.height() - self.chat_dialog.height()
+        self.chat_dialog.move(dialog_x, dialog_y)
+        self.chat_dialog.show()
+        if initial_text:
+            if as_assistant_question:
+                self.chat_dialog._on_new_chat(initial_assistant_message=initial_text)
+            else:
+                self.chat_dialog.input_bar.input_field.setText(initial_text)
+    def _on_chat_closed(self) -> None:
+        self.chat_dialog = None
+        if self.current_state == "SPEAKING":
+            self._change_state("IDLE")
+    def _on_audio_playback_started(self) -> None:
+        if self.current_state == "IDLE":
+            self._change_state("SPEAKING")
+    def _on_audio_playback_finished(self) -> None:
+        if self.current_state == "SPEAKING":
+            self._change_state("IDLE")
+    # ---------- 鍙抽敭鑿滃崟 ----------
+    def _show_context_menu(self, global_pos: QPoint) -> None:
+        menu = QMenu()
+        menu.setStyleSheet(
+            """
+            QMenu {
+                background-color: #F8F4ED;
+                border: 1px solid rgba(92, 136, 139, 140);
+                border-radius: 10px;
+                padding: 6px;
+                font-family: "Microsoft YaHei UI", "Microsoft YaHei", "SimSun";
+                font-size: 12px;
+            }
+            QMenu::item {
+                padding: 8px 16px;
+                border-radius: 8px;
+            }
+            QMenu::item:selected {
+                background-color: rgba(92, 136, 139, 35);
+            }
+            """
+        )
+        size_menu = menu.addMenu("璋冩暣澶у皬")
+        action_mini = size_menu.addAction("杩蜂綘")
+        action_small = size_menu.addAction("灏?)
+        action_normal = size_menu.addAction("姝ｅ父")
+        action_large = size_menu.addAction("澶?)
+        action_sleep = QAction("鐫¤", self)
+        switch_action = QAction("馃攧 鍒囨崲浜虹墿", self)
+        about_action = QAction("鍏充簬", self)
+        exit_action = QAction("閫€鍑虹▼搴?, self)
+        # 缂╂斁閫昏緫
+        def resize_pet(factor: float):
+            self._current_scale = factor
+            # 閲嶆柊娓叉煋浠ラ€傚簲鏂板ぇ灏?
+            self._load_or_render_pet_avatar(self.current_state.lower())
+        action_mini.triggered.connect(lambda: resize_pet(0.5))
+        action_small.triggered.connect(lambda: resize_pet(0.75))
+        action_normal.triggered.connect(lambda: resize_pet(1.0))
+        action_large.triggered.connect(lambda: resize_pet(1.5))
+        # 琛屼负閫昏緫
+        def on_sleep():
+            if self.current_state == "SLEEP":
+                self._change_state("IDLE")
+            else:
+                self._change_state("SLEEP")
+        def on_switch_character():
+            from ui_character_select import CharacterSelectWindow
+            self._switch_window = CharacterSelectWindow()
+            self._switch_window.character_selected.connect(self._apply_character_switch)
+            self._switch_window.show()
+        def on_about() -> None:
+            QMessageBox.information(None, "鍏充簬", f"{config.APP_NAME}\n{config.CHAT_TITLE}銆?)
+        def on_exit() -> None:
+            QApplication.instance().quit()
+        action_sleep.triggered.connect(on_sleep)
+        switch_action.triggered.connect(on_switch_character)
+        about_action.triggered.connect(on_about)
+        exit_action.triggered.connect(on_exit)
+        if self.current_state == "SLEEP":
+            action_sleep.setText("鍞ら啋")
+        menu.addAction(action_sleep)
+        menu.addSeparator()
+        menu.addAction(switch_action)
+        menu.addSeparator()
+        menu.addAction(about_action)
+        menu.addSeparator()
+        menu.addAction(exit_action)
+        menu.exec(global_pos)
+    def _apply_character_switch(self, character_id: str) -> None:
+        """杩愯鏃跺垏鎹㈣鑹诧細鏇存柊閰嶇疆銆佸埛鏂版瀹犲瑙傘€佸叧闂棫鑱婂ぉ"""
+        # 鍏抽棴鏃ц亰澶╃獥鍙?
+        if self.chat_dialog is not None:
+            self.chat_dialog.close()
+            self.chat_dialog = None
+        # 鍏抽棴姘旀场
+        if self.bubble is not None:
+            self.bubble.close()
+            self.bubble = None
+        # 鍒囨崲閰嶇疆
+        config.set_character(character_id)
+        # 鍒锋柊妗屽疇澶栬
+        self.setFixedSize(*config.PET_SIZE)
+        self.pet_label.setGeometry(0, 0, self.width(), self.height())
+        self._change_state("IDLE", force=True)
+        self.play_switch_quote()
+    def play_switch_quote(self) -> None:
+        """鎾斁褰撳墠瑙掕壊鐨勪笓灞炲彴璇?""
+        if not getattr(config, "ENABLE_SWITCH_QUOTE", True):
+            return
+        quote = getattr(config, "SWITCH_QUOTE", "")
+        if quote:
+            self.switch_audio_player.toggle_play(quote)
+# ========== 鏄剧ず閰嶇疆鍔犺浇/淇濆瓨 ==========
+_DISPLAY_CONFIG_PATH = os.path.join(get_base_path(), "display_config.json")
+def load_display_config() -> dict:
+    """鍔犺浇鏄剧ず閰嶇疆 JSON"""
+    if os.path.exists(_DISPLAY_CONFIG_PATH):
+        try:
+            with open(_DISPLAY_CONFIG_PATH, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            pass
+    return {}
+"""
+鐢ㄦ埛鑷畾涔夎缃鐞嗘ā鍧?
+灏嗙敤鎴烽厤缃寔涔呭寲鍒?user_settings.json锛屼笌 exe 鍚岀洰褰?
+"""
+import os
+import json
+from utils import get_data_dir
+# 璁剧疆鏂囦欢璺緞锛氫繚瀛樺埌鐢ㄦ埛鏁版嵁鐩綍
+_SETTINGS_DIR = get_data_dir()
+_SETTINGS_FILE = os.path.join(_SETTINGS_DIR, "user_settings.json")
+# 鍐呭瓨缂撳瓨
+_settings: dict = {}
+# 鏀寔鐨勯厤缃」 key -> config.py 涓搴旂殑鍏ㄥ眬鍙橀噺鍚?
+_KEY_MAP = {
+    "api_key":          "API_KEY",
+    "base_url":         "BASE_URL",
+    "model_name":       "MODEL_NAME",
+    "tts_appid":        "VOLC_TTS_APPID",
+    "tts_access_token": "VOLC_TTS_ACCESS_TOKEN",
+    "tts_secret_key":   "VOLC_TTS_SECRET_KEY",
+    "auto_play_tts":    "AUTO_PLAY_TTS",
+    "enable_switch_quote": "ENABLE_SWITCH_QUOTE",
+    "auto_send_asr_text": "AUTO_SEND_ASR_TEXT",
+}
+def load() -> dict:
+    """浠?JSON 鏂囦欢鍔犺浇鐢ㄦ埛璁剧疆鍒板唴瀛樼紦瀛橈紝鑻ユ枃浠朵笉瀛樺湪鍒欒繑鍥炵┖ dict"""
+    global _settings
+    if os.path.exists(_SETTINGS_FILE):
+        try:
+            with open(_SETTINGS_FILE, "r", encoding="utf-8") as f:
+                _settings = json.load(f)
+        except (json.JSONDecodeError, OSError):
+            _settings = {}
+    else:
+        _settings = {}
+    return _settings
+def save(data: dict) -> None:
+    """灏嗚缃啓鍏?JSON 鏂囦欢骞舵洿鏂板唴瀛樼紦瀛?""
+    global _settings
+    _settings = data
+    try:
+        with open(_SETTINGS_FILE, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+    except OSError as e:
+        print(f"[user_settings] 淇濆瓨璁剧疆澶辫触: {e}")
+def get(key: str, default=None):
+    """鑾峰彇鏌愪釜璁剧疆椤?""
+    return _settings.get(key, default)
+def set_value(key: str, value) -> None:
+    """璁剧疆鏌愪釜閰嶇疆椤瑰苟绔嬪埢鎸佷箙鍖?""
+    _settings[key] = value
+    save(_settings)
+def apply_to_config() -> None:
+    """
+    灏嗙敤鎴疯缃鐩栧埌 config 妯″潡鐨勫叏灞€鍙橀噺涓娿€?
+    鍙鐩栫敤鎴风‘瀹炲～鍐欎簡锛堥潪绌哄瓧绗︿覆锛夌殑瀛楁銆?
+    """
+    import config
+    for settings_key, config_attr in _KEY_MAP.items():
+        value = _settings.get(settings_key)
+        if value is None:
+            continue
+        # 瀵逛簬瀛楃涓茬被鍨嬬殑 key锛屽彧鏈夐潪绌烘墠瑕嗙洊
+        if isinstance(value, str) and not value.strip():
+            continue
+        setattr(config, config_attr, value)
+def get_all() -> dict:
+    """杩斿洖褰撳墠鍐呭瓨涓墍鏈夎缃殑鍓湰"""
+    return dict(_settings)
+import os
+import sys
+def get_base_path():
+    """
+    Get the application's base path.
+    If the application is frozen (packaged by PyInstaller), it returns the temporary `_MEIPASS` directory.
+    If it's running as a script, it returns the directory of this file (the project root).
+    """
+    if getattr(sys, 'frozen', False):
+        # Running as compiled PyInstaller executable
+        return sys._MEIPASS
+    else:
+        # Running as a normal Python script
+        return os.path.dirname(os.path.abspath(__file__))
+def get_data_dir():
+    """
+    Get the directory where user data (like sessions) should be saved.
+    When frozen, saves data next to the .exe file.
+    When running as a script, saves data in the current working directory.
+    """
+    if getattr(sys, 'frozen', False):
+        # Save data next to the executable
+        return os.path.dirname(sys.executable)
+    else:
+        return os.getcwd()
+def setup_dummy_stdout_stderr():
+    """
+    Prevent 'NoneType object has no attribute write' errors when running
+    in PyInstaller --windowed mode (where sys.stdout and sys.stderr are None).
+    """
+    class DummyFile:
+        def write(self, x): pass
+        def flush(self): pass
+        def isatty(self): return False
+    if sys.stdout is None:
+        sys.stdout = DummyFile()
+    if sys.stderr is None:
+        sys.stderr = DummyFile()
+import cv2
+import numpy as np
+from PySide6.QtCore import QThread, Signal
+from PySide6.QtGui import QImage
+class VideoCaptureWorker(QThread):
+    """
+    Sub-thread to handle continuous video capturing from webcam.
+    """
+    new_frame = Signal(QImage)
+    error = Signal(str)
+    def __init__(self, camera_index=0, parent=None):
+        super().__init__(parent)
+        self.camera_index = camera_index
+        self.running = False
+        self.cap = None
+    def run(self):
+        self.running = True
+        import platform
+        # 鍦?Windows 鐜涓嬶紝榛樿鐨?MSMF 鍚庣锛圡edia Foundation锛夌粡甯镐細鍋跺彂 -1072873821 閿欒
+        # 鏀圭敤鏇磋€佷絾闈炲父绋冲畾鐨?DSHOW (DirectShow) 鍚庣鍙互瑙ｅ喅澶у鏁板抚鎴彇澶辫触闂
+        if platform.system() == "Windows":
+            self.cap = cv2.VideoCapture(self.camera_index, cv2.CAP_DSHOW)
+        else:
+            self.cap = cv2.VideoCapture(self.camera_index)
+        if not self.cap.isOpened():
+            self.error.emit(f"鏃犳硶鎵撳紑鎽勫儚澶?(Index: {self.camera_index})")
+            self.running = False
+            return
+        while self.running:
+            ret, frame = self.cap.read()
+            if not ret:
+                self.error.emit("璇诲彇鎽勫儚澶寸敾闈㈠け璐?)
+                self.msleep(100) # Wait a bit before retrying or failing
+                continue
+            # Convert OpenCV BGR to RGB
+            rgb_image = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+            h, w, ch = rgb_image.shape
+            bytes_per_line = ch * w
+            # Create QImage from numpy array
+            q_img = QImage(rgb_image.data, w, h, bytes_per_line, QImage.Format.Format_RGB888)
+            # Emit the image to the main UI thread
+            # QImage must be independent before sending across threads to avoid memory corruption
+            self.new_frame.emit(q_img.copy())
+            # Control frame rate (~30 FPS)
+            self.msleep(30)
+        # Clean up camera safely within thread
+        if self.cap and self.cap.isOpened():
+            self.cap.release()
+    def stop(self):
+        self.running = False

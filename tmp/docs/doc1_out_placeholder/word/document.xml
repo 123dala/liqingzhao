@@ -1,0 +1,2173 @@
+﻿<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:wpc="http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:wp14="http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" xmlns:w10="urn:schemas-microsoft-com:office:word" xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml" xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup" xmlns:wpi="http://schemas.microsoft.com/office/word/2010/wordprocessingInk" xmlns:wne="http://schemas.microsoft.com/office/word/2006/wordml" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" xmlns:wpsCustomData="http://www.wps.cn/officeDocument/2013/wpsCustomData" mc:Ignorable="w14 w15 wp14">
+  <w:body>
+    <w:p>
+      <w:pPr>
+        <w:jc w:val="center" />
+        <w:rPr>
+          <w:rFonts w:hint="eastAsia" w:eastAsia="黑体" />
+          <w:lang w:eastAsia="zh-CN" />
+        </w:rPr>
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="黑体" w:hAnsi="黑体" w:eastAsia="黑体" />
+          <w:b />
+          <w:sz w:val="72" />
+        </w:rPr>
+        <w:t>多模态智能体系统 V1.0 版 说明书</w:t>
+      </w:r>
+    </w:p>
+    <w:p />
+    <w:p />
+    <w:p />
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:jc w:val="center" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="28" />
+        </w:rPr>
+        <w:t>软件版本：V1.0</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:jc w:val="center" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="28" />
+        </w:rPr>
+        <w:t>著作权人：陈哲宇 章孜耘</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:jc w:val="center" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="28" />
+        </w:rPr>
+        <w:t>编写日期：2026年1月</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:jc w:val="center" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="28" />
+        </w:rPr>
+        <w:t>文档密级：公开</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:jc w:val="center" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="28" />
+        </w:rPr>
+        <w:t>材料类型：软著登记鉴别材料（文档）</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:r>
+        <w:br w:type="page" />
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:before="480" w:after="360" />
+        <w:jc w:val="center" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="黑体" w:hAnsi="黑体" w:eastAsia="黑体" />
+          <w:b />
+          <w:sz w:val="44" />
+        </w:rPr>
+        <w:t>正文内容（文档鉴别材料）</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>说明：本文件用于软件著作权登记的文档鉴别材料部分，与程序鉴别材料配套提交。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:before="480" w:after="360" />
+        <w:jc w:val="center" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="黑体" w:hAnsi="黑体" w:eastAsia="黑体" />
+          <w:b />
+          <w:sz w:val="44" />
+        </w:rPr>
+        <w:t>1. 软件概述 / 引言</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:before="360" w:after="240" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="黑体" w:hAnsi="黑体" w:eastAsia="黑体" />
+          <w:b />
+          <w:sz w:val="36" />
+        </w:rPr>
+        <w:t>1.1 开发背景与目的</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>本软件面向桌面端智能陪伴场景，目标是将传统文化与现代人工智能技术融合，提供跨越时空的历史人物陪伴与互动体验。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>软件强调自然交互、情感陪伴和文化内容传播，提升用户在学习、工作、休闲场景中的互动体验。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:before="360" w:after="240" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="黑体" w:hAnsi="黑体" w:eastAsia="黑体" />
+          <w:b />
+          <w:sz w:val="36" />
+        </w:rPr>
+        <w:t>1.2 功能简介</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>软件以桌面精灵形式运行，支持文字、语音、图片的多模态对话，并可通过实时视频通话进行沉浸式交流。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>提供角色选择与切换、多会话管理、主动气泡、睡前伴读、诗歌盲盒、AI占卜、贺词定制等特色功能，并支持语音识别与语音播报。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:before="360" w:after="240" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="黑体" w:hAnsi="黑体" w:eastAsia="黑体" />
+          <w:b />
+          <w:sz w:val="36" />
+        </w:rPr>
+        <w:t>1.3 运行环境</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>操作系统：Windows 10（64位，版本1903及以上）或 Windows 11（64位），macOS 12及以上可运行核心功能。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>处理器：Intel Core i5-8400 或 AMD Ryzen 5 2600 及以上。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>内存：8GB及以上，推荐16GB。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>存储：安装包约200MB，首次运行需下载约1.5GB语音识别模型，建议预留至少2GB可用空间。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>显卡：支持OpenGL 3.3及以上。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>音频设备：支持麦克风输入，建议具备降噪能力。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>摄像头：视频通话功能需要摄像头，建议720P及以上。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>网络：大模型与语音合成服务需要稳定互联网连接。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:before="360" w:after="240" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="黑体" w:hAnsi="黑体" w:eastAsia="黑体" />
+          <w:b />
+          <w:sz w:val="36" />
+        </w:rPr>
+        <w:t>1.4 适用对象与场景</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>适用于文化学习、写作灵感、情感陪伴与日常沟通等场景，可面向学生、创作者与泛文化兴趣用户。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>支持个人桌面使用，亦可用于展示体验与教育辅助场景。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:before="480" w:after="360" />
+        <w:jc w:val="center" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="黑体" w:hAnsi="黑体" w:eastAsia="黑体" />
+          <w:b />
+          <w:sz w:val="44" />
+        </w:rPr>
+        <w:t>2. 软件总体结构与功能模块</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:before="360" w:after="240" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="黑体" w:hAnsi="黑体" w:eastAsia="黑体" />
+          <w:b />
+          <w:sz w:val="36" />
+        </w:rPr>
+        <w:t>2.1 总体结构</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>系统由桌面客户端、语音能力组件、视觉理解组件与云端大模型服务组成，客户端负责界面展示与输入采集。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>语音识别与语音合成支持本地模型与云端服务协同，保证可用性与实时性。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:before="360" w:after="240" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="黑体" w:hAnsi="黑体" w:eastAsia="黑体" />
+          <w:b />
+          <w:sz w:val="36" />
+        </w:rPr>
+        <w:t>2.2 功能模块列表</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>主要模块包括：角色选择与主界面、文字聊天、语音识别交互、语音合成播报、图像理解、视频通话、多会话管理、主动气泡、睡前伴读、诗歌盲盒、AI占卜、贺词定制、设置与密钥管理。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:before="360" w:after="240" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="黑体" w:hAnsi="黑体" w:eastAsia="黑体" />
+          <w:b />
+          <w:sz w:val="36" />
+        </w:rPr>
+        <w:t>2.3 数据与存储</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>对话记录按会话维度进行本地持久化存储，采用JSON结构保存内容、时间戳与角色信息。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>模型缓存与多媒体资源独立保存，确保对话数据与资源文件互不影响。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:before="480" w:after="360" />
+        <w:jc w:val="center" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="黑体" w:hAnsi="黑体" w:eastAsia="黑体" />
+          <w:b />
+          <w:sz w:val="44" />
+        </w:rPr>
+        <w:t>3. 主要功能模块说明（总-分）</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:before="360" w:after="240" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="黑体" w:hAnsi="黑体" w:eastAsia="黑体" />
+          <w:b />
+          <w:sz w:val="36" />
+        </w:rPr>
+        <w:t>3.1 角色选择与主界面</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>功能说明：用于选择历史人物角色并进入主聊天界面，初始化角色人设与主题。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>操作流程：打开软件后进入角色选择界面，浏览角色立绘并单击选中角色，确认后进入主聊天界面。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>输入与输出：输入为用户操作或多媒体数据，输出为文字回复、语音播报或界面结果。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>操作要点：保持网络稳定，必要时检查权限（麦克风/摄像头/文件访问）。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>【插图：角色选择界面与主界面截图（此处粘贴截图）】</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:before="360" w:after="240" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="黑体" w:hAnsi="黑体" w:eastAsia="黑体" />
+          <w:b />
+          <w:sz w:val="36" />
+        </w:rPr>
+        <w:t>3.2 文字聊天交互</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>功能说明：用于与选定角色进行文字对话，支持多轮上下文连续交流。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>操作流程：在主聊天界面输入文字并发送，系统生成回复并显示在对话区域。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>输入与输出：输入为用户操作或多媒体数据，输出为文字回复、语音播报或界面结果。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>操作要点：保持网络稳定，必要时检查权限（麦克风/摄像头/文件访问）。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>【插图：文字聊天界面截图（此处粘贴截图）】</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:before="360" w:after="240" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="黑体" w:hAnsi="黑体" w:eastAsia="黑体" />
+          <w:b />
+          <w:sz w:val="36" />
+        </w:rPr>
+        <w:t>3.3 语音识别交互（ASR）</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>功能说明：将用户语音转写为文字并触发对话，提升自然交互体验。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>操作流程：点击麦克风开始录音，说完后自动识别转为文字并生成回复。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>输入与输出：输入为用户操作或多媒体数据，输出为文字回复、语音播报或界面结果。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>操作要点：保持网络稳定，必要时检查权限（麦克风/摄像头/文件访问）。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>【插图：语音识别录音与识别结果截图（此处粘贴截图）】</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:before="360" w:after="240" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="黑体" w:hAnsi="黑体" w:eastAsia="黑体" />
+          <w:b />
+          <w:sz w:val="36" />
+        </w:rPr>
+        <w:t>3.4 语音合成播报（TTS）</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>功能说明：将AI回复转为语音播报，支持流式播放。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>操作流程：开启自动播报选项后，系统在回复生成时同步播放语音。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>输入与输出：输入为用户操作或多媒体数据，输出为文字回复、语音播报或界面结果。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>操作要点：保持网络稳定，必要时检查权限（麦克风/摄像头/文件访问）。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>【插图：语音播报开关与播放状态截图（此处粘贴截图）】</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:before="360" w:after="240" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="黑体" w:hAnsi="黑体" w:eastAsia="黑体" />
+          <w:b />
+          <w:sz w:val="36" />
+        </w:rPr>
+        <w:t>3.5 图像多模态理解</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>功能说明：支持上传图片并进行视觉理解与回答。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>操作流程：点击图片按钮选择本地图片上传，系统完成分析并返回结果。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>输入与输出：输入为用户操作或多媒体数据，输出为文字回复、语音播报或界面结果。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>操作要点：保持网络稳定，必要时检查权限（麦克风/摄像头/文件访问）。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>【插图：图片上传与识别结果截图（此处粘贴截图）】</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:before="360" w:after="240" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="黑体" w:hAnsi="黑体" w:eastAsia="黑体" />
+          <w:b />
+          <w:sz w:val="36" />
+        </w:rPr>
+        <w:t>3.6 实时视频通话</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>功能说明：结合摄像头图像与语音输入进行多模态对话。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>操作流程：点击视频通话按钮进入模式，麦克风与摄像头启用后进行交流。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>输入与输出：输入为用户操作或多媒体数据，输出为文字回复、语音播报或界面结果。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>操作要点：保持网络稳定，必要时检查权限（麦克风/摄像头/文件访问）。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>【插图：视频通话界面截图（此处粘贴截图）】</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:before="360" w:after="240" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="黑体" w:hAnsi="黑体" w:eastAsia="黑体" />
+          <w:b />
+          <w:sz w:val="36" />
+        </w:rPr>
+        <w:t>3.7 多会话管理</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>功能说明：支持多段独立对话记录，便于切换与追踪。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>操作流程：在侧边栏创建新会话或切换历史会话，系统加载对应记录。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>输入与输出：输入为用户操作或多媒体数据，输出为文字回复、语音播报或界面结果。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>操作要点：保持网络稳定，必要时检查权限（麦克风/摄像头/文件访问）。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>【插图：会话列表与切换界面截图（此处粘贴截图）】</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:before="360" w:after="240" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="黑体" w:hAnsi="黑体" w:eastAsia="黑体" />
+          <w:b />
+          <w:sz w:val="36" />
+        </w:rPr>
+        <w:t>3.8 主动气泡系统</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>功能说明：桌宠空闲时主动展示话题气泡，点击可触发新对话。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>操作流程：桌面气泡出现后点击气泡，系统自动开启新的对话话题。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>输入与输出：输入为用户操作或多媒体数据，输出为文字回复、语音播报或界面结果。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>操作要点：保持网络稳定，必要时检查权限（麦克风/摄像头/文件访问）。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>【插图：桌面气泡与触发对话截图（此处粘贴截图）】</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:before="360" w:after="240" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="黑体" w:hAnsi="黑体" w:eastAsia="黑体" />
+          <w:b />
+          <w:sz w:val="36" />
+        </w:rPr>
+        <w:t>3.9 睡前伴读模式</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>功能说明：提供安眠伴读与诗词朗读，适用于放松和睡前陪伴。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>操作流程：在功能区选择睡前伴读，进入朗读界面并开始播放。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>输入与输出：输入为用户操作或多媒体数据，输出为文字回复、语音播报或界面结果。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>操作要点：保持网络稳定，必要时检查权限（麦克风/摄像头/文件访问）。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>【插图：睡前伴读界面截图（此处粘贴截图）】</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:before="360" w:after="240" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="黑体" w:hAnsi="黑体" w:eastAsia="黑体" />
+          <w:b />
+          <w:sz w:val="36" />
+        </w:rPr>
+        <w:t>3.10 诗歌盲盒</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>功能说明：根据场景生成随机诗词或情诗，提供盲盒式体验。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>操作流程：选择盲盒类型并提交，系统生成并展示盲盒结果。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>输入与输出：输入为用户操作或多媒体数据，输出为文字回复、语音播报或界面结果。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>操作要点：保持网络稳定，必要时检查权限（麦克风/摄像头/文件访问）。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>【插图：盲盒配置与结果展示截图（此处粘贴截图）】</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:before="360" w:after="240" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="黑体" w:hAnsi="黑体" w:eastAsia="黑体" />
+          <w:b />
+          <w:sz w:val="36" />
+        </w:rPr>
+        <w:t>3.11 AI占卜运势</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>功能说明：根据用户信息生成运势卜签与解读结果。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>操作流程：填写必要信息并提交，系统生成卜签结果展示。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>输入与输出：输入为用户操作或多媒体数据，输出为文字回复、语音播报或界面结果。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>操作要点：保持网络稳定，必要时检查权限（麦克风/摄像头/文件访问）。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>【插图：占卜配置与结果展示截图（此处粘贴截图）】</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:before="360" w:after="240" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="黑体" w:hAnsi="黑体" w:eastAsia="黑体" />
+          <w:b />
+          <w:sz w:val="36" />
+        </w:rPr>
+        <w:t>3.12 贺词定制</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>功能说明：为婚礼、生日、开业等场景生成专属贺词。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>操作流程：选择场景并填写关键要素，系统生成贺词结果。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>输入与输出：输入为用户操作或多媒体数据，输出为文字回复、语音播报或界面结果。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>操作要点：保持网络稳定，必要时检查权限（麦克风/摄像头/文件访问）。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>【插图：贺词定制配置与结果截图（此处粘贴截图）】</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:before="360" w:after="240" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="黑体" w:hAnsi="黑体" w:eastAsia="黑体" />
+          <w:b />
+          <w:sz w:val="36" />
+        </w:rPr>
+        <w:t>3.13 设置与密钥管理</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>功能说明：用于配置模型服务密钥、偏好与语音参数。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>操作流程：进入设置面板，填写API密钥并保存生效。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>输入与输出：输入为用户操作或多媒体数据，输出为文字回复、语音播报或界面结果。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>操作要点：保持网络稳定，必要时检查权限（麦克风/摄像头/文件访问）。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>【插图：设置面板与密钥配置截图（此处粘贴截图）】</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:before="480" w:after="360" />
+        <w:jc w:val="center" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="黑体" w:hAnsi="黑体" w:eastAsia="黑体" />
+          <w:b />
+          <w:sz w:val="44" />
+        </w:rPr>
+        <w:t>4. 软件使用详细说明（图文并茂）</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>第一步：启动软件进入角色选择界面，选择目标角色。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>【插图：角色选择界面（此处粘贴截图）】</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>第二步：进入主聊天页面，查看菜单栏与功能区。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>【插图：主聊天页面（此处粘贴截图）】</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>第三步：在主聊天页面进行文字输入并发送消息。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>【插图：文字聊天操作（此处粘贴截图）】</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>第四步：点击麦克风进行语音录入，等待识别结果。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>【插图：语音识别操作（此处粘贴截图）】</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>第五步：点击图片按钮上传图片进行多模态对话。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>【插图：图片上传操作（此处粘贴截图）】</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>第六步：点击视频通话按钮开启或关闭视频通话。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>【插图：视频通话操作（此处粘贴截图）】</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>第七步：切换侧边栏会话记录查看历史对话。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>【插图：多会话管理（此处粘贴截图）】</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>第八步：进入睡前伴读功能并开始播放。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>【插图：睡前伴读（此处粘贴截图）】</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>第九步：进入盲盒配置并生成盲盒结果。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>【插图：诗歌盲盒（此处粘贴截图）】</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>第十步：进入占卜配置并查看卜签结果。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>【插图：AI占卜（此处粘贴截图）】</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>第十一步：进入贺词定制并生成结果。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>【插图：贺词定制（此处粘贴截图）】</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>第十二步：打开设置面板配置API密钥与偏好。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>【插图：设置与密钥（此处粘贴截图）】</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:before="480" w:after="360" />
+        <w:jc w:val="center" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="黑体" w:hAnsi="黑体" w:eastAsia="黑体" />
+          <w:b />
+          <w:sz w:val="44" />
+        </w:rPr>
+        <w:t>5. 数据管理与安全说明</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>对话数据采用本地持久化方式存储，按会话分目录保存，便于管理与检索。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>涉及API密钥的配置文件采用本地保存方式，用户可通过设置面板管理与更新。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>软件不主动上传本地文件，上传图片仅用于当前对话处理。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:before="480" w:after="360" />
+        <w:jc w:val="center" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="黑体" w:hAnsi="黑体" w:eastAsia="黑体" />
+          <w:b />
+          <w:sz w:val="44" />
+        </w:rPr>
+        <w:t>6. 技术特点说明</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>采用PySide6构建无边框透明桌面精灵界面，支持拖拽移动和边缘吸附。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>多线程异步架构，音频录制、网络请求、界面渲染分离执行，保证流畅体验。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>集成本地语音识别模型（FunASR/SenseVoiceSmall）与VAD语音端点检测，提升识别准确率。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>支持流式TTS语音合成，边生成边播报，降低延迟。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>支持图片理解与视频通话等多模态能力，提升沉浸感。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>多会话管理与本地JSON持久化存储，保证数据隔离与隐私。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:before="480" w:after="360" />
+        <w:jc w:val="center" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="黑体" w:hAnsi="黑体" w:eastAsia="黑体" />
+          <w:b />
+          <w:sz w:val="44" />
+        </w:rPr>
+        <w:t>7. 版本信息</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>V1.0（2026年3月）：首次发布，包含角色选择、多模态对话、语音能力与特色功能模块。</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:before="480" w:after="360" />
+        <w:jc w:val="center" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="黑体" w:hAnsi="黑体" w:eastAsia="黑体" />
+          <w:b />
+          <w:sz w:val="44" />
+        </w:rPr>
+        <w:t>总结</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto" />
+        <w:ind w:firstLine="420" />
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" />
+          <w:b w:val="0" />
+          <w:sz w:val="24" />
+        </w:rPr>
+        <w:t>本说明书按照软著鉴别材料规范，对软件的背景、功能模块、操作流程和技术特点进行了结构化说明，并预留了截图位置，便于后续插入真实界面截图。</w:t>
+      </w:r>
+    </w:p>
+    <w:sectPr>
+      <w:footerReference r:id="rId5" w:type="default" />
+      <w:pgSz w:w="12240" w:h="15840" />
+      <w:pgMar w:top="1440" w:right="1797" w:bottom="1440" w:left="1797" w:header="720" w:footer="720" w:gutter="0" />
+      <w:cols w:space="720" w:num="1" />
+      <w:docGrid w:linePitch="360" w:charSpace="0" />
+    </w:sectPr>
+  </w:body>
+</w:document>
