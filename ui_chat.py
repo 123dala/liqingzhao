@@ -5,6 +5,7 @@
 
 import os
 import json
+import sys
 from typing import List, Optional
 
 from PySide6.QtCore import QEvent, QPoint, Qt, QTimer, Signal
@@ -244,11 +245,19 @@ class ChatDialog(QWidget):
         super().__init__(parent)
         self.setWindowTitle(getattr(config, "CHAT_TITLE", "与李清照煮茶论道"))
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        self.setWindowFlags(
-            Qt.WindowType.FramelessWindowHint |
-            Qt.WindowType.Tool |
-            Qt.WindowType.WindowStaysOnTopHint
-        )
+        if sys.platform == "darwin":
+            window_flags = (
+                Qt.WindowType.FramelessWindowHint
+                | Qt.WindowType.Window
+                | Qt.WindowType.WindowStaysOnTopHint
+            )
+        else:
+            window_flags = (
+                Qt.WindowType.FramelessWindowHint
+                | Qt.WindowType.Tool
+                | Qt.WindowType.WindowStaysOnTopHint
+            )
+        self.setWindowFlags(window_flags)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
         self.setFixedSize(*config.CHAT_WINDOW_SIZE)
 
