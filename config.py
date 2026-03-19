@@ -5,6 +5,7 @@
 """
 
 import os
+import sys
 try:
     from dotenv import load_dotenv as _load_dotenv
 except ImportError:
@@ -14,6 +15,7 @@ except ImportError:
 # 兼容 OneDrive 桌面和本地默认桌面
 import platform
 import subprocess
+from utils import get_data_dir
 
 
 def load_dotenv(env_path: str) -> None:
@@ -42,27 +44,54 @@ def load_dotenv(env_path: str) -> None:
     except OSError:
         pass
 
-desktop_candidates = [
-    os.path.join(os.path.expanduser("~"), "Desktop"),
-    os.path.join(os.path.expanduser("~"), "桌面"),
-    os.path.join(os.path.expanduser("~"), "OneDrive", "Desktop"),
-    os.path.join(os.path.expanduser("~"), "OneDrive", "桌面")
-]
+def _get_env_search_paths() -> list[str]:
+    paths: list[str] = []
 
-# 尝试通过 Windows 注册表获取真实的桌面路径
-try:
-    if platform.system() == "Windows":
-        import winreg
-        key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders")
-        val, _ = winreg.QueryValueEx(key, "Desktop")
-        val = os.path.expandvars(val)
-        if val not in desktop_candidates:
-            desktop_candidates.insert(0, val)
-except Exception:
-    pass
+    def add_path(path: str) -> None:
+        if path and path not in paths:
+            paths.append(path)
+
+    add_path(os.getcwd())
+    add_path(get_data_dir())
+
+    if getattr(sys, "frozen", False):
+        executable_dir = os.path.dirname(sys.executable)
+        add_path(executable_dir)
+
+        if sys.platform == "darwin":
+            contents_dir = os.path.dirname(executable_dir)
+            app_dir = os.path.dirname(contents_dir)
+            bundle_parent = os.path.dirname(app_dir)
+            add_path(app_dir)
+            add_path(bundle_parent)
+
+    desktop_candidates = [
+        os.path.join(os.path.expanduser("~"), "Desktop"),
+        os.path.join(os.path.expanduser("~"), "桌面"),
+        os.path.join(os.path.expanduser("~"), "OneDrive", "Desktop"),
+        os.path.join(os.path.expanduser("~"), "OneDrive", "桌面"),
+    ]
+
+    # 尝试通过 Windows 注册表获取真实的桌面路径
+    try:
+        if platform.system() == "Windows":
+            import winreg
+            key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders")
+            val, _ = winreg.QueryValueEx(key, "Desktop")
+            val = os.path.expandvars(val)
+            if val not in desktop_candidates:
+                desktop_candidates.insert(0, val)
+    except Exception:
+        pass
+
+    for candidate in desktop_candidates:
+        add_path(candidate)
+
+    return paths
+
 
 env_path = None
-for candidate in desktop_candidates:
+for candidate in _get_env_search_paths():
     p = os.path.join(candidate, "api_keys.env")
     if os.path.exists(p):
         env_path = p
@@ -72,7 +101,7 @@ if env_path:
     print(f"[Config] 成功在 {env_path} 找到 API 密钥并加载")
     load_dotenv(env_path)
 else:
-    print(f"[Config] 警告: 未能在桌面找到 api_keys.env 文件！")
+    print(f"[Config] 警告: 未找到 api_keys.env 文件，将继续使用内置默认值或用户设置。")
 
 # 豆包 Doubao API 配置
 API_KEY = os.getenv("DOUBAO_API_KEY", "")
@@ -144,6 +173,18 @@ PET_MOVE_DISTANCE = 50  # 每次移动的距离（像素）
 
 # UI 配置
 CHAT_WINDOW_SIZE = (700, 640)  # 聊天窗口大小（宽，高）
+
+
+def has_llm_config() -> bool:
+    return bool(API_KEY.strip() and MODEL_NAME.strip())
+
+
+def has_tts_config() -> bool:
+    return bool(
+        VOLC_TTS_APPID.strip()
+        and VOLC_TTS_ACCESS_TOKEN.strip()
+        and VOLC_TTS_SECRET_KEY.strip()
+    )
 
 
 def set_character(character_id: str) -> None:

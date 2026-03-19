@@ -198,6 +198,7 @@ class PetWidget(QWidget):
         self._init_position()
         self._init_ui()
         self._start_idle_hover()
+        QTimer.singleShot(600, self._maybe_show_setup_hint)
 
     # ---------- 初始化 ----------
 
@@ -593,6 +594,25 @@ class PetWidget(QWidget):
                 self.chat_dialog._on_new_chat(initial_assistant_message=initial_text)
             else:
                 self.chat_dialog.input_bar.input_field.setText(initial_text)
+
+    def _maybe_show_setup_hint(self) -> None:
+        if config.has_llm_config():
+            return
+
+        QMessageBox.information(
+            self,
+            "首次使用提示",
+            (
+                "当前构建未内置可用的聊天配置。\n\n"
+                "如果你是最终使用者：\n"
+                "1. 双击桌宠打开聊天窗口\n"
+                "2. 点击右上角“设置”\n"
+                "3. 填入 API Key 和模型名称后即可使用\n\n"
+                "如果你是打包者：\n"
+                "建议在 GitHub Secrets 中配置 DOUBAO_API_KEY 和 DOUBAO_MODEL_NAME，"
+                "这样发给别人时就能直接使用。"
+            ),
+        )
 
     def _on_chat_closed(self) -> None:
         self.chat_dialog = None
