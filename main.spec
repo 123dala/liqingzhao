@@ -1,4 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
+import sys
 from PyInstaller.utils.hooks import collect_all
 
 datas = [('avatars', 'avatars'), ('display_config.json', '.'), ('model', 'model')]
@@ -51,3 +52,13 @@ coll = COLLECT(
     upx_exclude=[],
     name='main',
 )
+
+if sys.platform == 'darwin':
+    from PyInstaller.building.osx import BUNDLE
+
+    app = BUNDLE(
+        coll,
+        name='main.app',
+        icon=None,
+        bundle_identifier=None,
+    )

@@ -5,12 +5,42 @@
 """
 
 import os
-from dotenv import load_dotenv
+try:
+    from dotenv import load_dotenv as _load_dotenv
+except ImportError:
+    _load_dotenv = None
 
 # 加载位于桌面的 API 密钥文件
 # 兼容 OneDrive 桌面和本地默认桌面
 import platform
 import subprocess
+
+
+def load_dotenv(env_path: str) -> None:
+    if _load_dotenv is not None:
+        _load_dotenv(env_path)
+        return
+
+    # Fallback parser so packaged builds still start when python-dotenv
+    # is missing from the build environment.
+    try:
+        with open(env_path, "r", encoding="utf-8") as env_file:
+            for raw_line in env_file:
+                line = raw_line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                if line.startswith("export "):
+                    line = line[7:].lstrip()
+                if "=" not in line:
+                    continue
+
+                key, value = line.split("=", 1)
+                key = key.strip()
+                value = value.strip().strip('"').strip("'")
+                if key:
+                    os.environ.setdefault(key, value)
+    except OSError:
+        pass
 
 desktop_candidates = [
     os.path.join(os.path.expanduser("~"), "Desktop"),

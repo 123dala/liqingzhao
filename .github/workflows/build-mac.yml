@@ -17,7 +17,7 @@ jobs:
     - name: Set up Python
       uses: actions/setup-python@v5
       with:
-        python-version: '3.13'
+        python-version: '3.11'
 
     - name: Install system dependencies (macOS)
       run: |
@@ -26,19 +26,16 @@ jobs:
     - name: Install Python dependencies
       run: |
         python -m pip install --upgrade pip
-        pip install requests PySide6 pygame torchaudio funasr torch openai SpeechRecognition pydantic
+        pip install -r requirements.txt
         pip install pyinstaller
 
     - name: Adapt spec file for macOS
       run: |
-        # Replace Windows path separator (;) with macOS path separator (:) in the datas tuple of main.spec
-        # Use python script to be safe against different sed versions on mac
+        # Keep a small compatibility shim for PyInstaller on macOS.
         python -c "
-        import re
         with open('main.spec', 'r', encoding='utf-8') as f:
             content = f.read()
         
-        # macOS with python 3.13 often faces missing _struct during pyinstaller runtime
         if 'hiddenimports=hiddenimports' in content:
             content = content.replace('hiddenimports=hiddenimports', 'hiddenimports=hiddenimports + [\'struct\', \'_struct\', \'math\']')
         
@@ -55,16 +52,17 @@ jobs:
     - name: Prepare MacOS App Bundle
       run: |
         cd dist
-        # Depending on spec file, output could be in a 'main' dir or directly 'main.app'
         if [ -d "main/main.app" ]; then
           mv main/main.app ./
-        elif [ -d "main" ] && [ -f "main/main" ]; then
-           # If it built a unix executable instead of .app bundle, let's wrap it loosely
-           echo "Warning: Built unix executable instead of .app bundle. Check spec file for console=False and BUNDLE."
         fi
-        
-        # Zip the .app for easy downloading
-        zip -r macOS_PetApp.zip *
+
+        if [ -d "main.app" ]; then
+          codesign --force --deep --sign - "main.app"
+          ditto -c -k --sequesterRsrc --keepParent "main.app" "macOS_PetApp.zip"
+        else
+          echo "main.app was not produced by PyInstaller."
+          exit 1
+        fi
 
     - name: Upload Artifact
       uses: actions/upload-artifact@v4
