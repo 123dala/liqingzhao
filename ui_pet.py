@@ -561,6 +561,7 @@ class PetWidget(QWidget):
     def _show_chat_dialog(self, initial_text: str = "", as_assistant_question: bool = False) -> None:
         if self.chat_dialog is not None and self.chat_dialog.isVisible():
             # 回到前台
+            self.chat_dialog.raise_()
             self.chat_dialog.activateWindow()
             if initial_text:
                 if as_assistant_question:
@@ -580,14 +581,25 @@ class PetWidget(QWidget):
         dialog_x = pet_pos.x() + self.width() + 10
         dialog_y = pet_pos.y()
 
-        screen_geo = QApplication.primaryScreen().geometry()
-        if dialog_x + self.chat_dialog.width() > screen_geo.width():
+        pet_center = self.frameGeometry().center()
+        screen = QApplication.screenAt(pet_center) or QApplication.primaryScreen()
+        screen_geo = screen.availableGeometry()
+
+        if dialog_x + self.chat_dialog.width() > screen_geo.x() + screen_geo.width():
             dialog_x = pet_pos.x() - self.chat_dialog.width() - 10
-        if dialog_y + self.chat_dialog.height() > screen_geo.height():
-            dialog_y = screen_geo.height() - self.chat_dialog.height()
+        if dialog_x < screen_geo.x():
+            dialog_x = screen_geo.x() + max(0, (screen_geo.width() - self.chat_dialog.width()) // 2)
+
+        if dialog_y + self.chat_dialog.height() > screen_geo.y() + screen_geo.height():
+            dialog_y = screen_geo.y() + screen_geo.height() - self.chat_dialog.height()
+        if dialog_y < screen_geo.y():
+            dialog_y = screen_geo.y()
 
         self.chat_dialog.move(dialog_x, dialog_y)
         self.chat_dialog.show()
+        self.chat_dialog.raise_()
+        self.chat_dialog.activateWindow()
+        self.chat_dialog.input_bar.input_field.setFocus()
         
         if initial_text:
             if as_assistant_question:
