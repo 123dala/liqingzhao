@@ -61,4 +61,8 @@ if sys.platform == 'darwin':
         name='main.app',
         icon=None,
         bundle_identifier=None,
+        info_plist={
+            "NSMicrophoneUsageDescription": "语音输入功能需要使用麦克风来识别你的说话内容。",
+            "NSCameraUsageDescription": "视频通话功能需要使用摄像头来采集画面。",
+        },
     )
