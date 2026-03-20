@@ -414,7 +414,7 @@ class InputBarWidget(QFrame):
 
         self.voice_btn = QPushButton("🎤")
         self.voice_btn.setFixedSize(36, 36)
-        self.voice_btn.setToolTip("点击录音 / 停止录音")
+        self.voice_btn.setToolTip("点击后直接说话；说完停顿1秒会自动识别")
         self.voice_btn.clicked.connect(self.voice_toggled.emit)
         input_layout.addWidget(self.voice_btn)
 
@@ -495,11 +495,13 @@ class InputBarWidget(QFrame):
     def set_recording_state(self, is_recording: bool):
         if is_recording:
             self.voice_btn.setStyleSheet("background-color: #FF5252; color: white; border-radius: 10px;")
+            self.voice_btn.setToolTip("正在录音；再点一次会结束录音并开始识别")
             self.input_field.setPlaceholderText("准备录音环境中...")
             self.input_field.setDisabled(True)
             self.send_btn.setDisabled(True)
         else:
             self._apply_styles()
+            self.voice_btn.setToolTip("点击后直接说话；说完停顿1秒会自动识别")
             self.input_field.setDisabled(False)
             self.send_btn.setDisabled(False)
             self.input_field.setPlaceholderText("输入消息...")

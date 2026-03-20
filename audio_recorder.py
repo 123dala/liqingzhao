@@ -39,6 +39,7 @@ def _asr_worker_process(cmd_q: mp.Queue, res_q: mp.Queue):
     
     try:
         from funasr import AutoModel
+        from funasr.utils.postprocess_utils import rich_transcription_postprocess
         
         # 优先使用本地已下载的模型路径
         local_model_path = os.path.join(MODELSCOPE_CACHE_DIR, "models", "iic", "SenseVoiceSmall")
@@ -66,17 +67,29 @@ def _asr_worker_process(cmd_q: mp.Queue, res_q: mp.Queue):
                     res = model.generate(input=wav_data, language="zh", use_itn=True)
                     text = ""
                     emotion = "NEUTRAL"
-                    if res and isinstance(res, list) and len(res) > 0:
-                        raw_text = res[0].get("text", "")
-                        
+                    raw_text = ""
+                    if isinstance(res, list) and res:
+                        first_item = res[0]
+                        if isinstance(first_item, dict):
+                            raw_text = first_item.get("text", "")
+                        elif isinstance(first_item, str):
+                            raw_text = first_item
+                    elif isinstance(res, dict):
+                        raw_text = res.get("text", "")
+                    elif isinstance(res, str):
+                        raw_text = res
+
+                    if raw_text:
                         # 尝试从原始结果(例如 "<|zh|><|SAD|><|Speech|>我今天真的很难受")中提取情感标签
                         # 原生支持的典型情绪包括: HAPPY, SAD, ANGRY, NEUTRAL
                         emo_match = re.search(r'<\|(HAPPY|SAD|ANGRY|NEUTRAL)\|>', raw_text, re.IGNORECASE)
                         if emo_match:
                             emotion = emo_match.group(1).upper()
-                            
-                        # 去除诸如 <|zh|><|NEUTRAL|><|Speech|> 等标签以获得纯净文本
-                        text = re.sub(r'<\|.*?\|>', '', raw_text).strip()
+
+                        # 优先使用 SenseVoice 官方后处理，兼容不同 FunASR 版本的返回文本格式。
+                        text = rich_transcription_postprocess(raw_text).strip()
+                        if not text:
+                            text = re.sub(r'<\|.*?\|>', '', raw_text).strip()
                     
                     # 过滤掉纯标点符号
                     if not text or not re.sub(r'[。，！？.,!?~、 ]', '', text):
@@ -270,11 +283,12 @@ class AudioRecorderWorker(QThread):
                         self.recognizer.energy_threshold * damping + target_energy * (1 - damping)
                     )
 
-            if self._should_stop():
+            manual_stop = self._should_stop()
+            if manual_stop and phrase_count == 0:
                 return None
 
             phrase_count -= pause_count
-            if phrase_count >= phrase_buffer_count or len(buffer) == 0:
+            if phrase_count >= phrase_buffer_count or len(buffer) == 0 or (manual_stop and phrase_count > 0):
                 for _ in range(max(0, pause_count - non_speaking_buffer_count)):
                     if frames:
                         frames.pop()
@@ -303,29 +317,32 @@ class AudioRecorderWorker(QThread):
                 self.recognizer.dynamic_energy_ratio = 2.0
                 self.recognizer.energy_threshold = max(400, self.recognizer.energy_threshold)
                 
-                # 增加停顿和无声的判断时间，防止说话稍微停顿就被截断
-                self.recognizer.pause_threshold = 2.0
-                self.recognizer.non_speaking_duration = 1.0
-                
-                self.status.emit("聆听中，请说话...")
-                audio = self._listen_with_cancel(source, timeout=5, phrase_time_limit=15)
+                # 单次录音更偏向“说完就尽快出结果”，避免长时间停顿看起来像没反应。
+                self.recognizer.pause_threshold = 1.1
+                self.recognizer.non_speaking_duration = 0.6
+
+                self.status.emit("请开始说话，说完停顿1秒会自动识别")
+                audio = self._listen_with_cancel(source, timeout=8, phrase_time_limit=20)
                 if audio is None or self._should_stop():
                     return
-                
-            self.status.emit("正在识别...")
+
+            self.status.emit("正在识别，请稍候...")
             wav_data = audio.get_wav_data(convert_rate=16000, convert_width=2)
-            
+
             text, emotion = manager.generate(wav_data)
             if self._should_stop():
                 return
             self.finished.emit((text, emotion))
-            
+
         except sr.WaitTimeoutError:
             if not self._should_stop():
-                self.error.emit("未检测到声音，录音超时。")
+                self.error.emit("没听到你说话，请点麦克风后直接说话")
         except sr.UnknownValueError:
             if not self._should_stop():
-                self.error.emit("无法理解您说的话，请重试。")
+                self.error.emit("没听清你说的话，请再试一次")
+        except TimeoutError:
+            if not self._should_stop():
+                self.error.emit("语音识别超时了，请再试一次")
         except Exception as e:
             if not self._should_stop():
                 self.error.emit(f"录音发生错误: {e}")

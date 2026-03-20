@@ -763,7 +763,7 @@ class ChatDialog(QWidget):
 
     def toggle_recording(self):
         if self.is_recording:
-            self.input_bar.set_recording_status_text("正在结束录音...")
+            self.input_bar.set_recording_status_text("正在结束录音，马上开始识别...")
             self._stop_audio_recorder()
         else:
             self._start_recording()
@@ -777,7 +777,8 @@ class ChatDialog(QWidget):
             
         self.is_recording = True
         self.input_bar.set_recording_state(True)
-        
+        self.input_bar.set_recording_status_text("请开始说话，说完停顿1秒会自动识别")
+
         self.audio_recorder = AudioRecorderWorker(parent=self)
         worker = self.audio_recorder
         worker.finished.connect(worker.deleteLater)
@@ -835,6 +836,9 @@ class ChatDialog(QWidget):
             else:
                 # 否则只将焦点设回输入框，等待用户自行发送
                 self.input_bar.input_field.setFocus()
+        else:
+            self.input_bar.set_recording_status_text("没有识别到清晰语音，请再试一次")
+            QTimer.singleShot(3000, lambda: self.input_bar.set_recording_status_text("输入消息..."))
             
     def _on_record_error(self, err_msg: str):
         if self.sender() is not self.audio_recorder:
