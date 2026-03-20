@@ -8,6 +8,7 @@ from typing import Optional
 import os
 import json
 import random
+import traceback
 
 from PySide6.QtCore import Qt, QTimer, QPoint, QPropertyAnimation, QEasingCurve, Signal
 from PySide6.QtGui import QMouseEvent, QMovie, QPixmap, QAction, QColor
@@ -570,42 +571,51 @@ class PetWidget(QWidget):
                     self.chat_dialog.input_bar.input_field.setText(initial_text)
             return
 
-        self.chat_dialog = ChatDialog(None)
-        self.chat_dialog.closed.connect(self._on_chat_closed)
-        
-        # 连接语音播放状态以支持说话动画
-        self.chat_dialog.audio_player.playback_started.connect(self._on_audio_playback_started)
-        self.chat_dialog.audio_player.playback_finished.connect(self._on_audio_playback_finished)
+        try:
+            self.chat_dialog = ChatDialog(None)
+            self.chat_dialog.closed.connect(self._on_chat_closed)
+            
+            # 连接语音播放状态以支持说话动画
+            self.chat_dialog.audio_player.playback_started.connect(self._on_audio_playback_started)
+            self.chat_dialog.audio_player.playback_finished.connect(self._on_audio_playback_finished)
 
-        pet_pos = self.pos()
-        dialog_x = pet_pos.x() + self.width() + 10
-        dialog_y = pet_pos.y()
+            pet_pos = self.pos()
+            dialog_x = pet_pos.x() + self.width() + 10
+            dialog_y = pet_pos.y()
 
-        pet_center = self.frameGeometry().center()
-        screen = QApplication.screenAt(pet_center) or QApplication.primaryScreen()
-        screen_geo = screen.availableGeometry()
+            pet_center = self.frameGeometry().center()
+            screen = QApplication.screenAt(pet_center) or QApplication.primaryScreen()
+            screen_geo = screen.availableGeometry()
 
-        if dialog_x + self.chat_dialog.width() > screen_geo.x() + screen_geo.width():
-            dialog_x = pet_pos.x() - self.chat_dialog.width() - 10
-        if dialog_x < screen_geo.x():
-            dialog_x = screen_geo.x() + max(0, (screen_geo.width() - self.chat_dialog.width()) // 2)
+            if dialog_x + self.chat_dialog.width() > screen_geo.x() + screen_geo.width():
+                dialog_x = pet_pos.x() - self.chat_dialog.width() - 10
+            if dialog_x < screen_geo.x():
+                dialog_x = screen_geo.x() + max(0, (screen_geo.width() - self.chat_dialog.width()) // 2)
 
-        if dialog_y + self.chat_dialog.height() > screen_geo.y() + screen_geo.height():
-            dialog_y = screen_geo.y() + screen_geo.height() - self.chat_dialog.height()
-        if dialog_y < screen_geo.y():
-            dialog_y = screen_geo.y()
+            if dialog_y + self.chat_dialog.height() > screen_geo.y() + screen_geo.height():
+                dialog_y = screen_geo.y() + screen_geo.height() - self.chat_dialog.height()
+            if dialog_y < screen_geo.y():
+                dialog_y = screen_geo.y()
 
-        self.chat_dialog.move(dialog_x, dialog_y)
-        self.chat_dialog.show()
-        self.chat_dialog.raise_()
-        self.chat_dialog.activateWindow()
-        self.chat_dialog.input_bar.input_field.setFocus()
-        
-        if initial_text:
-            if as_assistant_question:
-                self.chat_dialog._on_new_chat(initial_assistant_message=initial_text)
-            else:
-                self.chat_dialog.input_bar.input_field.setText(initial_text)
+            self.chat_dialog.move(dialog_x, dialog_y)
+            self.chat_dialog.show()
+            self.chat_dialog.raise_()
+            self.chat_dialog.activateWindow()
+            self.chat_dialog.input_bar.input_field.setFocus()
+            
+            if initial_text:
+                if as_assistant_question:
+                    self.chat_dialog._on_new_chat(initial_assistant_message=initial_text)
+                else:
+                    self.chat_dialog.input_bar.input_field.setText(initial_text)
+        except Exception as exc:
+            self.chat_dialog = None
+            error_details = "".join(traceback.format_exception_only(type(exc), exc)).strip()
+            QMessageBox.critical(
+                self,
+                "聊天窗口打开失败",
+                f"创建聊天窗口时发生错误：\n{error_details}",
+            )
 
     def _maybe_show_setup_hint(self) -> None:
         if config.has_llm_config():
