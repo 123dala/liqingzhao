@@ -270,6 +270,7 @@ class ChatDialog(QWidget):
         self.api = ModelAPI(config.API_KEY, config.BASE_URL, config.MODEL_NAME)
         self.audio_player = AudioPlayer()
         self.audio_recorder: Optional[AudioRecorderWorker] = None
+        self._stopping_audio_recorders: List[AudioRecorderWorker] = []
         self.is_recording = False
         
         self.video_worker: Optional[VideoCaptureWorker] = None
@@ -762,8 +763,8 @@ class ChatDialog(QWidget):
 
     def toggle_recording(self):
         if self.is_recording:
-            self.input_bar.set_recording_status_text("正在处理录音...")
-            self.is_recording = False
+            self.input_bar.set_recording_status_text("正在结束录音...")
+            self._stop_audio_recorder()
         else:
             self._start_recording()
             
@@ -778,13 +779,47 @@ class ChatDialog(QWidget):
         self.input_bar.set_recording_state(True)
         
         self.audio_recorder = AudioRecorderWorker(parent=self)
-        self.audio_recorder.finished.connect(self.audio_recorder.deleteLater)
-        self.audio_recorder.status.connect(self.input_bar.set_recording_status_text)
-        self.audio_recorder.finished.connect(self._on_record_finished)
-        self.audio_recorder.error.connect(self._on_record_error)
-        self.audio_recorder.start()
+        worker = self.audio_recorder
+        worker.finished.connect(worker.deleteLater)
+        worker.status.connect(self.input_bar.set_recording_status_text)
+        worker.finished.connect(self._on_record_finished)
+        worker.finished.connect(lambda _result, worker=worker: self._release_audio_recorder(worker))
+        worker.error.connect(self._on_record_error)
+        worker.error.connect(lambda _msg, worker=worker: self._release_audio_recorder(worker))
+        worker.start()
+
+    def _release_audio_recorder(self, recorder: AudioRecorderWorker):
+        if recorder in self._stopping_audio_recorders:
+            self._stopping_audio_recorders.remove(recorder)
+
+    def _stop_audio_recorder(self):
+        recorder = self.audio_recorder
+        self.audio_recorder = None
+        self.is_recording = False
+        self.input_bar.set_recording_state(False)
+
+        if not recorder:
+            return
+
+        try:
+            recorder.stop()
+        except RuntimeError:
+            return
+
+        if recorder.isRunning() and recorder not in self._stopping_audio_recorders:
+            self._stopping_audio_recorders.append(recorder)
+
+        try:
+            if recorder.parent() is self:
+                recorder.setParent(None)
+        except RuntimeError:
+            return
         
     def _on_record_finished(self, result: tuple):
+        if self.sender() is not self.audio_recorder:
+            return
+
+        self.audio_recorder = None
         self.is_recording = False
         self.input_bar.set_recording_state(False)
         
@@ -802,6 +837,10 @@ class ChatDialog(QWidget):
                 self.input_bar.input_field.setFocus()
             
     def _on_record_error(self, err_msg: str):
+        if self.sender() is not self.audio_recorder:
+            return
+
+        self.audio_recorder = None
         self.is_recording = False
         self.input_bar.set_recording_state(False)
         self.input_bar.set_recording_status_text(err_msg)
@@ -891,8 +930,7 @@ class ChatDialog(QWidget):
         self.closed.emit()
         self.session_manager.save_session()
         self.audio_player.stop()
-        if self.audio_recorder:
-            self.audio_recorder.stop()
+        self._stop_audio_recorder()
         self._stop_video_chat()
         event.accept()
 

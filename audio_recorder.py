@@ -1,14 +1,28 @@
 import os
 import time
 import re
+import math
+import audioop
+import collections
 import urllib.request
 import zipfile
 import speech_recognition as sr
 from PySide6.QtCore import QThread, Signal
 import multiprocessing as mp
 
-# Fix for funasr failing to load BPE models from paths with Chinese characters
-os.environ["MODELSCOPE_CACHE"] = r"C:\modelscope_cache"
+def _get_modelscope_cache_dir() -> str:
+    configured = os.environ.get("MODELSCOPE_CACHE")
+    if configured:
+        return configured
+
+    if os.name == "nt":
+        return r"C:\modelscope_cache"
+
+    return os.path.join(os.path.expanduser("~"), ".cache", "modelscope_cache")
+
+
+MODELSCOPE_CACHE_DIR = _get_modelscope_cache_dir()
+os.environ["MODELSCOPE_CACHE"] = MODELSCOPE_CACHE_DIR
 
 def _asr_worker_process(cmd_q: mp.Queue, res_q: mp.Queue):
     """
@@ -21,13 +35,13 @@ def _asr_worker_process(cmd_q: mp.Queue, res_q: mp.Queue):
     from utils import setup_dummy_stdout_stderr
     setup_dummy_stdout_stderr()
     
-    os.environ["MODELSCOPE_CACHE"] = r"C:\modelscope_cache"
+    os.environ["MODELSCOPE_CACHE"] = MODELSCOPE_CACHE_DIR
     
     try:
         from funasr import AutoModel
         
         # 优先使用本地已下载的模型路径
-        local_model_path = r"C:\modelscope_cache\models\iic\SenseVoiceSmall"
+        local_model_path = os.path.join(MODELSCOPE_CACHE_DIR, "models", "iic", "SenseVoiceSmall")
         if os.path.exists(local_model_path):
             model_id = local_model_path
         else:
@@ -175,18 +189,116 @@ class AudioRecorderWorker(QThread):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.recognizer = sr.Recognizer()
+        self._stop_requested = False
+
+    def stop(self):
+        self._stop_requested = True
+        self.requestInterruption()
+
+    def _should_stop(self) -> bool:
+        return self._stop_requested or self.isInterruptionRequested()
+
+    def _listen_with_cancel(self, source: sr.AudioSource, timeout: float = 5, phrase_time_limit: float = 15):
+        seconds_per_buffer = float(source.CHUNK) / source.SAMPLE_RATE
+        pause_buffer_count = int(math.ceil(self.recognizer.pause_threshold / seconds_per_buffer))
+        phrase_buffer_count = int(math.ceil(self.recognizer.phrase_threshold / seconds_per_buffer))
+        non_speaking_buffer_count = int(math.ceil(self.recognizer.non_speaking_duration / seconds_per_buffer))
+
+        elapsed_time = 0.0
+        pause_count = 0
+        buffer = b""
+
+        while not self._should_stop():
+            frames = collections.deque()
+
+            while not self._should_stop():
+                elapsed_time += seconds_per_buffer
+                if timeout and elapsed_time > timeout:
+                    raise sr.WaitTimeoutError("listening timed out while waiting for phrase to start")
+
+                buffer = source.stream.read(source.CHUNK)
+                if len(buffer) == 0:
+                    break
+
+                frames.append(buffer)
+                if len(frames) > non_speaking_buffer_count:
+                    frames.popleft()
+
+                energy = audioop.rms(buffer, source.SAMPLE_WIDTH)
+                if energy > self.recognizer.energy_threshold:
+                    break
+
+                if self.recognizer.dynamic_energy_threshold:
+                    damping = self.recognizer.dynamic_energy_adjustment_damping ** seconds_per_buffer
+                    target_energy = energy * self.recognizer.dynamic_energy_ratio
+                    self.recognizer.energy_threshold = (
+                        self.recognizer.energy_threshold * damping + target_energy * (1 - damping)
+                    )
+
+            if self._should_stop():
+                return None
+
+            pause_count = 0
+            phrase_count = 0
+            phrase_start_time = elapsed_time
+
+            while not self._should_stop():
+                elapsed_time += seconds_per_buffer
+                if phrase_time_limit and elapsed_time - phrase_start_time > phrase_time_limit:
+                    break
+
+                buffer = source.stream.read(source.CHUNK)
+                if len(buffer) == 0:
+                    break
+
+                frames.append(buffer)
+                phrase_count += 1
+
+                energy = audioop.rms(buffer, source.SAMPLE_WIDTH)
+                if energy > self.recognizer.energy_threshold:
+                    pause_count = 0
+                else:
+                    pause_count += 1
+
+                if pause_count > pause_buffer_count:
+                    break
+
+                if self.recognizer.dynamic_energy_threshold:
+                    damping = self.recognizer.dynamic_energy_adjustment_damping ** seconds_per_buffer
+                    target_energy = energy * self.recognizer.dynamic_energy_ratio
+                    self.recognizer.energy_threshold = (
+                        self.recognizer.energy_threshold * damping + target_energy * (1 - damping)
+                    )
+
+            if self._should_stop():
+                return None
+
+            phrase_count -= pause_count
+            if phrase_count >= phrase_buffer_count or len(buffer) == 0:
+                for _ in range(max(0, pause_count - non_speaking_buffer_count)):
+                    if frames:
+                        frames.pop()
+                frame_data = b"".join(frames)
+                return sr.AudioData(frame_data, source.SAMPLE_RATE, source.SAMPLE_WIDTH)
+
+        return None
 
     def run(self):
+        self._stop_requested = False
         try:
             self.status.emit("准备语音大模型...")
             manager = ASRManager.get_instance()
             
             # This blocking native wait won't freeze the PyQt UI Event Loop
             manager.wait_until_ready(timeout=20)
+            if self._should_stop():
+                return
                 
             with sr.Microphone() as source:
                 self.status.emit("正在校准环境噪音...")
                 self.recognizer.adjust_for_ambient_noise(source, duration=0.8)
+                if self._should_stop():
+                    return
                 
                 self.recognizer.dynamic_energy_ratio = 2.0
                 self.recognizer.energy_threshold = max(400, self.recognizer.energy_threshold)
@@ -196,20 +308,27 @@ class AudioRecorderWorker(QThread):
                 self.recognizer.non_speaking_duration = 1.0
                 
                 self.status.emit("聆听中，请说话...")
-                audio = self.recognizer.listen(source, timeout=5, phrase_time_limit=15)
+                audio = self._listen_with_cancel(source, timeout=5, phrase_time_limit=15)
+                if audio is None or self._should_stop():
+                    return
                 
             self.status.emit("正在识别...")
             wav_data = audio.get_wav_data(convert_rate=16000, convert_width=2)
             
             text, emotion = manager.generate(wav_data)
+            if self._should_stop():
+                return
             self.finished.emit((text, emotion))
             
         except sr.WaitTimeoutError:
-            self.error.emit("未检测到声音，录音超时。")
+            if not self._should_stop():
+                self.error.emit("未检测到声音，录音超时。")
         except sr.UnknownValueError:
-            self.error.emit("无法理解您说的话，请重试。")
+            if not self._should_stop():
+                self.error.emit("无法理解您说的话，请重试。")
         except Exception as e:
-            self.error.emit(f"录音发生错误: {e}")
+            if not self._should_stop():
+                self.error.emit(f"录音发生错误: {e}")
 
 class ContinuousAudioWorker(QThread):
     finished_sentence = Signal(tuple) # emit (text, emotion)
@@ -237,14 +356,15 @@ class ContinuousAudioWorker(QThread):
                 self.recognizer.dynamic_energy_ratio = 2.0  # 默认 1.5，提高代表需要显著大于背景音的声音才会触发
                 self.recognizer.energy_threshold = max(400, self.recognizer.energy_threshold)
                 
-                self.recognizer.pause_threshold = 1.2 # 每句话后延长判断停顿的时间参数，防止说话喘气被打断
-                self.recognizer.non_speaking_duration = 0.6 # 需要持续多久无声才算正式结束
+                # 修改点：大幅延长视频通话中的停顿判断时间，避免话没说完就被截断
+                self.recognizer.pause_threshold = 3.0 # 每句话后延长判断停顿的时间参数，防止说话喘气被打断 (已修改为3.0)
+                self.recognizer.non_speaking_duration = 1.5 # 需要持续多久无声才算正式结束 (已修改为1.5)
                 
                 self.status.emit("连续监听中...")
                 
                 while self.running:
                     try:
-                        audio = self.recognizer.listen(source, timeout=1, phrase_time_limit=10)
+                        audio = self.recognizer.listen(source, timeout=1, phrase_time_limit=30) # 延长单句录音限时至30秒
                         if not self.running:
                             break
                             

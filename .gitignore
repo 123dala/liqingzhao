@@ -52,3 +52,12 @@ test_audio/
 .env
 api_keys.env
 api_res.json
+
+# Local sessions / temp artifacts
+sessions/
+tmp/
+tmp_git_push/
+tmp_doc*/
+tmp_*.py
+tmp_*.txt
+*.bak_*.docx

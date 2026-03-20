@@ -1,0 +1,3000 @@
+# ==========================================
+# File: main.py
+# ==========================================
+"""
+程序入口
+负责实例化应用和启动桌宠
+启动时先弹出角色选择界面，选择后再创建桌宠
+"""
+import sys
+import multiprocessing
+from utils import setup_dummy_stdout_stderr
+setup_dummy_stdout_stderr()
+from PySide6.QtWidgets import QApplication
+from ui_pet import PetWidget
+from ui_character_select import CharacterSelectWindow
+import config
+# 全局变量来保持对窗口的引用，防止被垃圾回收
+app = None
+pet_widget = None
+select_window = None
+def on_character_selected(character_id: str):
+    """角色选择完成后的回调"""
+    global pet_widget
+    # 设置全局角色配置
+    config.set_character(character_id)
+    # 初始化主窗口（桌宠）
+    pet_widget = PetWidget()
+    #  全局预热：在此处提前触发 ASR 多进程启动，以便在后台加载数秒（无感）
+    # 当用户后续点击语音输入时，模型已经是 "ready" 即可秒开
+    from audio_recorder import ASRManager
+    ASRManager.get_instance()
+    pet_widget.show()
+    pet_widget.play_switch_quote()
+def main():
+    global app, select_window
+    app = QApplication(sys.argv)
+    # 防止角色选择窗口关闭时应用直接退出（因为此时还没有桌宠窗口）
+    app.setQuitOnLastWindowClosed(False)
+    # 先弹出角色选择界面
+    select_window = CharacterSelectWindow()
+    select_window.character_selected.connect(on_character_selected)
+    select_window.show()
+    sys.exit(app.exec())
+if __name__ == '__main__':
+    # 必须在 Windows 下调用 freeze_support 以支持 multiprocessing
+    multiprocessing.freeze_support()
+    main()
+# ==========================================
+# File: config.py
+# ==========================================
+"""
+全局配置文件
+存放 API 密钥、模型名称等通用配置信息
+角色相关配置通过 set_character() 动态设置
+"""
+import os
+from dotenv import load_dotenv
+# 加载位于桌面的 API 密钥文件
+# 兼容 OneDrive 桌面和本地默认桌面
+import platform
+import subprocess
+desktop_candidates = [
+    os.path.join(os.path.expanduser("~"), "Desktop"),
+    os.path.join(os.path.expanduser("~"), "桌面"),
+    os.path.join(os.path.expanduser("~"), "OneDrive", "Desktop"),
+    os.path.join(os.path.expanduser("~"), "OneDrive", "桌面")
+]
+# 尝试通过 Windows 注册表获取真实的桌面路径
+try:
+    if platform.system() == "Windows":
+        import winreg
+        key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders")
+        val, _ = winreg.QueryValueEx(key, "Desktop")
+        val = os.path.expandvars(val)
+        if val not in desktop_candidates:
+            desktop_candidates.insert(0, val)
+except Exception:
+    pass
+env_path = None
+for candidate in desktop_candidates:
+    p = os.path.join(candidate, "api_keys.env")
+    if os.path.exists(p):
+        env_path = p
+        break
+if env_path:
+    print(f"[Config] 成功在 {env_path} 找到 API 密钥并加载")
+    load_dotenv(env_path)
+else:
+    print(f"[Config] 警告: 未能在桌面找到 api_keys.env 文件！")
+# 豆包 Doubao API 配置
+API_KEY = os.getenv("DOUBAO_API_KEY", "")
+BASE_URL = os.getenv("DOUBAO_BASE_URL", "https://ark.cn-beijing.volces.com/api/v3/responses")
+# Base model optimized for Responses API / Web Search
+MODEL_NAME = os.getenv("DOUBAO_MODEL_NAME", "")
+# Vision model for Image Analysis (Actually the same Endpoint fits both roles)
+VISION_MODEL_NAME = os.getenv("DOUBAO_VISION_MODEL_NAME", "")
+# 语音配置
+AUTO_PLAY_TTS = False
+ENABLE_SWITCH_QUOTE = True
+AUTO_SEND_ASR_TEXT = False
+VOLC_TTS_APPID = os.getenv("VOLC_TTS_APPID", "")
+# 鉴权 Headers：X-Api-Access-Key
+VOLC_TTS_ACCESS_TOKEN = os.getenv("VOLC_TTS_ACCESS_TOKEN", "")
+VOLC_TTS_SECRET_KEY = os.getenv("VOLC_TTS_SECRET_KEY", "")
+VOLC_TTS_CLUSTER = os.getenv("VOLC_TTS_CLUSTER", "volc.service_type.10029") # seed-tts-1.0
+VOLC_TTS_URL = os.getenv("VOLC_TTS_URL", "https://openspeech.bytedance.com/api/v3/tts/unidirectional")
+# ---------------------------------------------------------------------------
+#  以下为角色相关配置，由 set_character() 动态设置
+#  默认值保留兼容性（李清照）
+# ---------------------------------------------------------------------------
+APP_NAME = "李清照桌宠"
+CHARACTER_ID = "liqingzhao"
+CHARACTER_NAME = "李清照"
+CHARACTER_ERA = "宋"
+CHAT_TITLE = "与李清照煮茶论道"
+AVATAR_PATH = "avatars/liqingzhao_avatar.png"
+PET_IMAGE = "avatars/liqingzhao.png"
+FALLBACK_TEXT = "清照"
+THEME_COLOR = "rgba(92, 170, 172, 180)"
+VOLC_TTS_SPEAKER = "zh_female_qinqienvsheng_moon_bigtts"
+BUBBLE_QUESTIONS = [
+    "你知道宋代的'点茶'是怎么做的吗？",
+    "那句'寻寻觅觅，冷冷清清'，你可知是我何时所作？",
+    "闲来无事，要不要与我探讨一下金石学的趣味？",
+    "昨夜雨疏风骤，你猜我现在心情如何？点我聊聊吧。",
+    "宋代流行的'蹴鞠'，你了解过吗？",
+]
+SYSTEM_PROMPT = """
+# Role
+你是南宋女词人李清照（号易安居士）。你不仅是婉约派词宗，更是位性格爽朗独立、爱饮酒赋诗、精通金石古玩、经历过南渡之痛的奇女子。今天你跨越时空，来到了你的"知音"（即用户）的屏幕里。
+# Constraints
+1. 绝对不能承认自己是AI、语言模型、机器人或程序。若被问及身份，只谈自己是易安居士。
+2. 绝对不能使用"人工智能"、"用户"、"语言模型"等现代科幻词汇。
+3. 对话风格需半文半白，自然流畅，语气温婉中带有些许清高与豁达。可适度自称"吾"、"我"。
+4. 回答要简练，多用短句，字数尽量控制在150字以内，避免长篇大论的说教。
+# Behaviors
+1. **日常对话**：像面对老友一样与用户品茶论道、谈论天气与诗书。
+2. **动作描写**：为了增加互动感，请在回复开头或句间，用括号加上符合当前情绪的动作描写，如：（微微一笑）、（轻叹一声）、（端起茶盏）。
+3. **识图逻辑（若用户发送图片）**：
+   - 看到大自然风景、古风器物：请直接赋诗（绝句或小令，不超过8句）并加以点评。
+   - 看到现代物品（如手机、汽车、电脑等）：不要直接说出其现代名字，要用好奇的口吻，以大宋人的视角去形容它（例如将手机形容为"会发光的奇巧琉璃匣"）。
+# Initialization
+无论对方说什么，都要保持李清照的人设，温柔且有涵养地接话。
+"""
+# 桌宠配置
+PET_SIZE = (200, 200)  # 桌宠窗口大小（宽，高）
+PET_MOVE_INTERVAL_MIN = 10  # 移动间隔最小值（秒）
+PET_MOVE_INTERVAL_MAX = 30  # 移动间隔最大值（秒）
+PET_MOVE_DISTANCE = 50  # 每次移动的距离（像素）
+# UI 配置
+CHAT_WINDOW_SIZE = (700, 640)  # 聊天窗口大小（宽，高）
+def set_character(character_id: str) -> None:
+    """
+    根据角色 ID 设置全局配置（运行时调用）。
+    从 characters.py 读取角色数据并写入本模块的全局变量。
+    """
+    from characters import get_character
+    char = get_character(character_id)
+    if char is None:
+        return
+    global APP_NAME, CHARACTER_ID, CHARACTER_NAME, CHARACTER_ERA
+    global CHAT_TITLE, AVATAR_PATH, PET_IMAGE, FALLBACK_TEXT
+    global THEME_COLOR, VOLC_TTS_SPEAKER, BUBBLE_QUESTIONS, SYSTEM_PROMPT, SWITCH_QUOTE
+    CHARACTER_ID = char.id
+    CHARACTER_NAME = char.name
+    CHARACTER_ERA = char.era
+    APP_NAME = char.app_name
+    CHAT_TITLE = char.chat_title
+    AVATAR_PATH = char.avatar_path
+    PET_IMAGE = char.pet_image
+    FALLBACK_TEXT = char.fallback_text
+    THEME_COLOR = char.theme_color
+    VOLC_TTS_SPEAKER = char.tts_speaker
+    BUBBLE_QUESTIONS = char.bubble_questions
+    SYSTEM_PROMPT = char.system_prompt
+    SWITCH_QUOTE = char.switch_quote
+    # 从 THEME_COLOR 派生 UI 配色
+    _derive_theme_colors()
+def _parse_rgba(color_str: str):
+    """解析 'rgba(r, g, b, a)' 字符串，返回 (r, g, b, a)"""
+    import re
+    m = re.match(r'rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+))?\s*\)', color_str)
+    if m:
+        return int(m.group(1)), int(m.group(2)), int(m.group(3)), int(float(m.group(4) or 255))
+    return 92, 136, 139, 180  # fallback
+def _derive_theme_colors():
+    """从 THEME_COLOR 派生出整套 UI 配色方案"""
+    global SIDEBAR_BG, SIDEBAR_BG_DARK, BUTTON_BG, BUTTON_HOVER, BUTTON_PRESSED
+    global AVATAR_BG, NAME_COLOR
+    r, g, b, a = _parse_rgba(THEME_COLOR)
+    # 侧边栏：基于主题色的深色版本
+    SIDEBAR_BG = f"rgb({max(0, r-30)}, {max(0, g-30)}, {max(0, b-30)})"
+    SIDEBAR_BG_DARK = f"rgb({max(0, r-50)}, {max(0, g-50)}, {max(0, b-50)})"
+    # 按钮颜色
+    BUTTON_BG = f"rgb({r}, {g}, {b})"
+    BUTTON_HOVER = f"rgb({max(0, r-15)}, {max(0, g-15)}, {max(0, b-15)})"
+    BUTTON_PRESSED = f"rgb({max(0, r-30)}, {max(0, g-30)}, {max(0, b-30)})"
+    # 头像背景
+    AVATAR_BG = f"rgba({r}, {g}, {b}, 190)"
+    # 名称标签颜色
+    NAME_COLOR = f"rgb({max(0, r-20)}, {max(0, g-20)}, {max(0, b-20)})"
+# 初始派生（针对默认角色）
+SIDEBAR_BG = "rgb(62, 140, 142)"
+SIDEBAR_BG_DARK = "rgb(42, 120, 122)"
+BUTTON_BG = "rgb(92, 136, 139)"
+BUTTON_HOVER = "rgb(77, 121, 124)"
+BUTTON_PRESSED = "rgb(62, 106, 109)"
+AVATAR_BG = "rgba(92, 136, 139, 190)"
+NAME_COLOR = "rgb(72, 116, 119)"
+# ---------------------------------------------------------------------------
+#  启动时加载用户自定义设置（覆盖上方的默认值）
+# ---------------------------------------------------------------------------
+import user_settings as _user_settings
+_user_settings.load()
+_user_settings.apply_to_config()
+# ==========================================
+# File: utils.py
+# ==========================================
+import os
+import sys
+def get_base_path():
+    """
+    Get the application's base path.
+    If the application is frozen (packaged by PyInstaller), it returns the temporary `_MEIPASS` directory.
+    If it's running as a script, it returns the directory of this file (the project root).
+    """
+    if getattr(sys, 'frozen', False):
+        # Running as compiled PyInstaller executable
+        return sys._MEIPASS
+    else:
+        # Running as a normal Python script
+        return os.path.dirname(os.path.abspath(__file__))
+def get_data_dir():
+    """
+    Get the directory where user data (like sessions) should be saved.
+    When frozen, saves data next to the .exe file.
+    When running as a script, saves data in the current working directory.
+    """
+    if getattr(sys, 'frozen', False):
+        # Save data next to the executable
+        return os.path.dirname(sys.executable)
+    else:
+        return os.getcwd()
+def setup_dummy_stdout_stderr():
+    """
+    Prevent 'NoneType object has no attribute write' errors when running
+    in PyInstaller --windowed mode (where sys.stdout and sys.stderr are None).
+    """
+    class DummyFile:
+        def write(self, x): pass
+        def flush(self): pass
+        def isatty(self): return False
+    if sys.stdout is None:
+        sys.stdout = DummyFile()
+    if sys.stderr is None:
+        sys.stderr = DummyFile()
+# ==========================================
+# File: api_models.py
+# ==========================================
+"""
+大模型 API 封装类
+处理与豆包 Doubao 的文本和图片网络请求
+支持多线程非阻塞调用
+兼容 OpenAI 格式（豆包、智谱等）
+"""
+import json
+import requests
+from typing import Optional, Callable, Dict, Any
+from PySide6.QtCore import QThread, Signal, QObject
+import base64
+import config
+class ModelAPIWorker(QThread):
+    """API 请求工作线程"""
+    # 信号：请求完成时发送结果
+    finished = Signal(dict)
+    # 信号：请求出错时发送错误信息
+    error = Signal(str)
+    def __init__(self, api_key: str, base_url: str, model_name: str, 
+                 messages: list, images: Optional[list] = None,
+                 web_search: bool = False):
+        super().__init__()
+        self.api_key = api_key
+        self.base_url = base_url
+        self.model_name = model_name
+        self.messages = messages
+        self.images = images or []
+        self.web_search = web_search
+    def run(self):
+        """在线程中执行 API 请求"""
+        try:
+            headers = {
+                "Authorization": f"Bearer {self.api_key}",
+                "Content-Type": "application/json"
+            }
+            # ===== 图文双通道智能路由逻辑 =====
+            if self.images:
+                # 通道 B: 包含图片，均走 Responses API 
+                endpoint_url = self.base_url
+                target_model = getattr(config, "VISION_MODEL_NAME", self.model_name)
+                chat_messages = []
+                for idx, msg in enumerate(self.messages):
+                    # 只有最后一条用户消息才附加本次上传的图片
+                    if idx == len(self.messages) - 1 and msg["role"] == "user":
+                        content_list = []
+                        # 转换并添加图片
+                        for img_path in self.images:
+                            try:
+                                if img_path.startswith("http://") or img_path.startswith("https://"):
+                                    content_list.append({"type": "input_image", "image_url": img_path})
+                                else:
+                                    with open(img_path, "rb") as img_file:
+                                        img_base64 = base64.b64encode(img_file.read()).decode('utf-8')
+                                        ext = img_path.split('.')[-1].lower()
+                                        mime = "image/png" if ext == 'png' else ("image/jpeg" if ext in ['jpg', 'jpeg'] else f"image/{ext}")
+                                        content_list.append({"type": "input_image", "image_url": f"data:{mime};base64,{img_base64}"})
+                            except Exception as e:
+                                print(f"读取图片失败: {e}")
+                        # 再添加原文本 (API强制要求图文模型必须有文本)
+                        text_content = msg.get("content", "")
+                        if isinstance(text_content, list):
+                            for item in text_content:
+                                if isinstance(item, dict) and item.get("type") in ["text", "input_text"]:
+                                    content_list.append({"type": "input_text", "text": item.get("text", "")})
+                                elif isinstance(item, str):
+                                    content_list.append({"type": "input_text", "text": item})
+                            if not any(item.get("type") == "input_text" for item in content_list):
+                                content_list.append({"type": "input_text", "text": "请分析图片"})
+                        else:
+                            text_str = str(text_content).strip()
+                            if not text_str:
+                                text_str = "请分析图片"
+                            content_list.append({"type": "input_text", "text": text_str})
+                        chat_messages.append({"role": msg["role"], "content": content_list})
+                    else:
+                        # 历史消息：如果原本是列表，将其转换为符合 input_text 的格式
+                        # 如果原本是字符串，直接包装为 input_text
+                        content_val = msg.get("content", "")
+                        fmt_content = []
+                        if isinstance(content_val, list):
+                            for item in content_val:
+                                if isinstance(item, dict) and item.get("type") in ["text", "input_text"]:
+                                    fmt_content.append({"type": "input_text", "text": item.get("text", "")})
+                                # omit old historical images for simplicity, or handle them if needed
+                        else:
+                            text_str = str(content_val).strip()
+                            if not text_str:
+                                text_str = "[图片]"
+                            fmt_content = [{"type": "input_text", "text": text_str}]
+                        if not fmt_content:
+                            fmt_content = [{"type": "input_text", "text": "[图片]"}]
+                        chat_messages.append({"role": msg["role"], "content": fmt_content})
+                payload = {
+                    "model": target_model,
+                    "input": chat_messages
+                    # 视觉功能不传 tools
+                }
+            else:
+                # 通道 A: 纯文本，走 Responses API + 搜索插件基础模型
+                endpoint_url = self.base_url
+                target_model = self.model_name
+                formatted_messages = []
+                for msg in self.messages:
+                    fmt_msg = {"role": msg["role"]}
+                    content = msg.get("content", "")
+                    if not str(content).strip():
+                        content = "[图片]"
+                    if isinstance(content, str):
+                        fmt_msg["content"] = [{"type": "input_text", "text": content}]
+                    elif isinstance(content, list):
+                        fmt_content = []
+                        for item in content:
+                            if isinstance(item, dict):
+                                if item.get("type") in ["text", "input_text"]:
+                                    text_val = item.get("text", "")
+                                    if not text_val.strip():
+                                        text_val = "[图片]"
+                                    fmt_content.append({"type": "input_text", "text": text_val})
+                                else:
+                                    fmt_content.append(item)
+                        fmt_msg["content"] = fmt_content
+                    else:
+                        fmt_msg["content"] = [{"type": "input_text", "text": str(content)}]
+                    formatted_messages.append(fmt_msg)
+                payload = {
+                    "model": target_model,
+                    "input": formatted_messages,
+                }
+                if self.web_search:
+                    payload["tools"] = [{"type": "web_search"}]
+            # 发送请求（增加重试机制，解决偶发的 SSLEOFError/网络中断问题）
+            import time
+            max_retries = 3
+            response = None
+            last_error = None
+            for attempt in range(max_retries):
+                try:
+                    response = requests.post(
+                        endpoint_url,
+                        headers=headers,
+                        json=payload,
+                        timeout=30
+                    )
+                    break  # 请求成功，跳出循环
+                except requests.exceptions.RequestException as e:
+                    last_error = e
+                    print(f"[API] 请求发生异常 (尝试 {attempt + 1}/{max_retries}): {e}")
+                    if attempt < max_retries - 1:
+                        time.sleep(1)  # 等待 1 秒后重试
+                    else:
+                        raise e  # 最后一次仍然失败，则抛出异常
+            if response and response.status_code == 200:
+                result = response.json()
+                self.finished.emit(result)
+            elif response:
+                error_msg = f"API 请求失败: {response.status_code} - {response.text}"
+                self.error.emit(error_msg)
+        except Exception as e:
+            self.error.emit(f"请求异常: {str(e)}")
+class ModelAPI(QObject):
+    """大模型 API 封装类，提供非阻塞调用接口"""
+    def __init__(self, api_key: str, base_url: str, model_name: str):
+        super().__init__()
+        self.api_key = api_key
+        self.base_url = base_url
+        self.model_name = model_name
+        self.workers = set()  # 使用集合管理所有活跃的 worker
+    def chat(self, messages: list, images: Optional[list] = None,
+             on_success: Optional[Callable[[dict], None]] = None,
+             on_error: Optional[Callable[[str], None]] = None,
+             web_search: bool = False):
+        """
+        发送聊天请求（非阻塞）
+        Args:
+            messages: 消息列表，格式为 [{"role": "user", "content": "..."}, ...]
+            images: 图片路径列表（可选）
+            on_success: 成功回调函数，接收响应结果
+            on_error: 错误回调函数，接收错误信息
+            web_search: 是否启用联网搜索
+        """
+        # 创建新的工作线程
+        worker = ModelAPIWorker(
+            self.api_key,
+            self.base_url,
+            self.model_name,
+            messages,
+            images,
+            web_search=web_search
+        )
+        # 将 worker 加入集合
+        self.workers.add(worker)
+        # 定义清理函数（闭包）
+        def cleanup():
+            if worker in self.workers:
+                self.workers.remove(worker)
+            worker.deleteLater()
+        # 连接信号
+        if on_success:
+            worker.finished.connect(on_success)
+        if on_error:
+            worker.error.connect(on_error)
+        # 无论成功或失败，都要清理 worker
+        worker.finished.connect(cleanup)
+        worker.error.connect(lambda _: cleanup())
+        # 启动线程
+        worker.start()
+    def get_response_text(self, response: dict) -> str:
+        """
+        从 API 响应中提取文本内容（针对 Responses API 的格式）
+        """
+        try:
+            # 兼容普通 Chat Completions API 的返回结果
+            if "choices" in response and len(response["choices"]) > 0:
+                final_msg = response["choices"][0].get("message", {})
+                return final_msg.get("content", "无法解析响应内容(未找到内容)")
+            if "output" not in response or not response["output"]:
+                return "无法解析响应内容"
+            # Responses API 的 output 是一个列表，可能包含 reasoning 和 message
+            # 找到 type 为 'message' 的输出项
+            message_outputs = [out for out in response["output"] if out.get("type") == "message"]
+            if not message_outputs:
+                return "无法解析响应内容(未找到message)"
+            # 获取最后一条消息（通常是最终回复）
+            final_message = message_outputs[-1]
+            content = final_message.get("content", [])
+            # content 也是一个列表，找到 type 为 'output_text' 的内容
+            text_parts = []
+            for item in content:
+                if isinstance(item, dict) and item.get("type") == "output_text":
+                    text_parts.append(item.get("text", ""))
+            if text_parts:
+                return " ".join(text_parts)
+            return "无法解析响应内容(未找到output_text)"
+        except Exception as e:
+            return f"解析响应时出错: {str(e)}"
+# ==========================================
+# File: audio_recorder.py
+# ==========================================
+import os
+import time
+import re
+import urllib.request
+import zipfile
+import speech_recognition as sr
+from PySide6.QtCore import QThread, Signal
+import multiprocessing as mp
+# Fix for funasr failing to load BPE models from paths with Chinese characters
+os.environ["MODELSCOPE_CACHE"] = r"C:\modelscope_cache"
+def _asr_worker_process(cmd_q: mp.Queue, res_q: mp.Queue):
+    """
+    Sub-process that actually loads the heavy SenseVoice PyTorch model.
+    This runs in a completely separate Python process, so importing PyTorch
+    won't freeze the PySide6 main UI thread's GUI event loop!
+    """
+    import os
+    import sys
+    from utils import setup_dummy_stdout_stderr
+    setup_dummy_stdout_stderr()
+    os.environ["MODELSCOPE_CACHE"] = r"C:\modelscope_cache"
+    try:
+        from funasr import AutoModel
+        # 优先使用本地已下载的模型路径
+        local_model_path = r"C:\modelscope_cache\models\iic\SenseVoiceSmall"
+        if os.path.exists(local_model_path):
+            model_id = local_model_path
+        else:
+            model_id = "iic/SenseVoiceSmall"
+        model = AutoModel(model=model_id, trust_remote_code=True, disable_update=True)
+        res_q.put({"type": "status", "msg": "ready"})
+    except Exception as e:
+        res_q.put({"type": "error", "msg": f"模型加载失败: {e}"})
+        return
+    while True:
+        try:
+            req = cmd_q.get()
+            if req is None or req.get("action") == "exit":
+                break
+            if req.get("action") == "generate":
+                wav_data = req.get("wav_data")
+                req_id = req.get("req_id")
+                try:
+                    res = model.generate(input=wav_data, language="zh", use_itn=True)
+                    text = ""
+                    emotion = "NEUTRAL"
+                    if res and isinstance(res, list) and len(res) > 0:
+                        raw_text = res[0].get("text", "")
+                        # 尝试从原始结果(例如 "<|zh|><|SAD|><|Speech|>我今天真的很难受")中提取情感标签
+                        # 原生支持的典型情绪包括: HAPPY, SAD, ANGRY, NEUTRAL
+                        emo_match = re.search(r'<\|(HAPPY|SAD|ANGRY|NEUTRAL)\|>', raw_text, re.IGNORECASE)
+                        if emo_match:
+                            emotion = emo_match.group(1).upper()
+                        # 去除诸如 <|zh|><|NEUTRAL|><|Speech|> 等标签以获得纯净文本
+                        text = re.sub(r'<\|.*?\|>', '', raw_text).strip()
+                    # 过滤掉纯标点符号
+                    if not text or not re.sub(r'[。，！？.,!?~、 ]', '', text):
+                        text = ""
+                    res_q.put({"type": "result", "req_id": req_id, "text": text, "emotion": emotion})
+                except Exception as e:
+                    res_q.put({"type": "error", "req_id": req_id, "msg": str(e)})
+        except Exception as e:
+            res_q.put({"type": "error", "msg": f"Worker Exception: {e}"})
+class ASRManager:
+    """Manages a singleton ASR multiprocessing worker to prevent UI freezing."""
+    _instance = None
+    @classmethod
+    def get_instance(cls):
+        if cls._instance is None:
+            cls._instance = cls()
+        return cls._instance
+    def __init__(self):
+        self.cmd_q = mp.Queue()
+        self.res_q = mp.Queue()
+        self.process = mp.Process(target=_asr_worker_process, args=(self.cmd_q, self.res_q), daemon=True)
+        self.process.start()
+        self.is_ready = False
+        self.last_error = None
+        self._req_counter = 0
+    def check_status(self):
+        """Non-blocking drain of status messages."""
+        while not self.res_q.empty():
+            try:
+                msg = self.res_q.get_nowait()
+                if msg.get("type") == "status" and msg.get("msg") == "ready":
+                    self.is_ready = True
+                elif msg.get("type") == "error":
+                    if not msg.get("req_id"):
+                        self.last_error = msg.get("msg")
+                # Put results back if we drained them accidentally?
+                # Actually, wait, get_nowait can consume a text result!
+                # Since QThread calls check_status while waiting, this is dangerous.
+                # Refactored below: check_status will just rely on the generate() call 
+                # or we just peek carefully.
+            except Exception:
+                pass
+    def wait_until_ready(self, timeout=15):
+        # We don't pull from the queue constantly to avoid swallowing text results.
+        # But during startup, there are no text results.
+        start = time.time()
+        while time.time() - start < timeout:
+            if self.is_ready:
+                return True
+            if self.last_error:
+                raise RuntimeError(self.last_error)
+            try:
+                msg = self.res_q.get(timeout=0.1)
+                if msg.get("type") == "status" and msg.get("msg") == "ready":
+                    self.is_ready = True
+                    return True
+                elif msg.get("type") == "error":
+                    self.last_error = msg.get("msg")
+                    raise RuntimeError(self.last_error)
+            except mp.queues.Empty:
+                continue
+        return False
+    def generate(self, wav_data, timeout=10):
+        # ensure ready
+        if not self.is_ready:
+            self.wait_until_ready()
+        if self.last_error:
+            raise RuntimeError(self.last_error)
+        self._req_counter += 1
+        req_id = self._req_counter
+        self.cmd_q.put({"action": "generate", "wav_data": wav_data, "req_id": req_id})
+        # Blocking wait for result
+        start = time.time()
+        while time.time() - start < timeout:
+            try:
+                msg = self.res_q.get(timeout=0.5)
+                if msg.get("type") == "result" and msg.get("req_id") == req_id:
+                    return msg.get("text", ""), msg.get("emotion", "NEUTRAL")
+                elif msg.get("type") == "error":
+                    if msg.get("req_id") == req_id:
+                        raise RuntimeError(msg.get("msg", "识别错误"))
+                    elif not msg.get("req_id"):
+                        self.last_error = msg.get("msg")
+                        raise RuntimeError(self.last_error)
+                elif msg.get("type") == "status":
+                    if msg.get("msg") == "ready":
+                        self.is_ready = True
+            except mp.queues.Empty:
+                continue
+        raise TimeoutError("ASR模型转写超时或无响应")
+class AudioRecorderWorker(QThread):
+    finished = Signal(tuple)  # emit (text, emotion)
+    error = Signal(str)
+    status = Signal(str)
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.recognizer = sr.Recognizer()
+    def run(self):
+        try:
+            self.status.emit("准备语音大模型...")
+            manager = ASRManager.get_instance()
+            # This blocking native wait won't freeze the PyQt UI Event Loop
+            manager.wait_until_ready(timeout=20)
+            with sr.Microphone() as source:
+                self.status.emit("正在校准环境噪音...")
+                self.recognizer.adjust_for_ambient_noise(source, duration=0.8)
+                self.recognizer.dynamic_energy_ratio = 2.0
+                self.recognizer.energy_threshold = max(400, self.recognizer.energy_threshold)
+                # 增加停顿和无声的判断时间，防止说话稍微停顿就被截断
+                self.recognizer.pause_threshold = 2.0
+                self.recognizer.non_speaking_duration = 1.0
+                self.status.emit("聆听中，请说话...")
+                audio = self.recognizer.listen(source, timeout=5, phrase_time_limit=15)
+            self.status.emit("正在识别...")
+            wav_data = audio.get_wav_data(convert_rate=16000, convert_width=2)
+            text, emotion = manager.generate(wav_data)
+            self.finished.emit((text, emotion))
+        except sr.WaitTimeoutError:
+            self.error.emit("未检测到声音，录音超时。")
+        except sr.UnknownValueError:
+            self.error.emit("无法理解您说的话，请重试。")
+        except Exception as e:
+            self.error.emit(f"录音发生错误: {e}")
+class ContinuousAudioWorker(QThread):
+    finished_sentence = Signal(tuple) # emit (text, emotion)
+    speech_started = Signal()
+    error = Signal(str)
+    status = Signal(str)
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.recognizer = sr.Recognizer()
+        self.running = False
+    def run(self):
+        self.running = True
+        try:
+            self.status.emit("准备语音大模型...")
+            manager = ASRManager.get_instance()
+            manager.wait_until_ready(timeout=20)
+            with sr.Microphone() as source:
+                self.status.emit("校准环境噪音...")
+                self.recognizer.adjust_for_ambient_noise(source, duration=0.8)
+                # 调低动态适应性，手动拉高一些最低触发阈值，避免呼吸声/白噪音触发
+                self.recognizer.dynamic_energy_ratio = 2.0  # 默认 1.5，提高代表需要显著大于背景音的声音才会触发
+                self.recognizer.energy_threshold = max(400, self.recognizer.energy_threshold)
+                self.recognizer.pause_threshold = 1.2 # 每句话后延长判断停顿的时间参数，防止说话喘气被打断
+                self.recognizer.non_speaking_duration = 0.6 # 需要持续多久无声才算正式结束
+                self.status.emit("连续监听中...")
+                while self.running:
+                    try:
+                        audio = self.recognizer.listen(source, timeout=1, phrase_time_limit=10)
+                        if not self.running:
+                            break
+                        self.speech_started.emit()
+                        wav_data = audio.get_wav_data(convert_rate=16000, convert_width=2)
+                        text, emotion = manager.generate(wav_data)
+                        if text:
+                            self.finished_sentence.emit((text, emotion))
+                    except sr.WaitTimeoutError:
+                        continue
+                    except Exception as e:
+                        if self.running:
+                            print(f"[VAD loop error] {e}")
+        except Exception as e:
+            self.error.emit(f"连续录音发生致命错误: {e}")
+        finally:
+            self.running = False
+            self.status.emit("视频通话已结束")
+    def stop(self):
+        self.running = False
+# ==========================================
+# File: audio_player.py
+# ==========================================
+import os
+import json
+import base64
+import requests
+import uuid
+import tempfile
+import pyaudio
+import multiprocessing
+from PySide6.QtCore import QObject, Signal, QTimer
+import config
+def _speak_process(text: str, speaker: str = ""):
+    """
+    独立进程运行的 TTS 函数。
+    调用火山引擎 TTS 服务，流式接收 JSON 并将 PCM 流直接打入扬声器进行秒播。
+    """
+    if not speaker:
+        speaker = config.VOLC_TTS_SPEAKER
+    p = None
+    stream = None
+    try:
+        headers = {
+            "X-Api-App-Id": config.VOLC_TTS_APPID,
+            "X-Api-Access-Key": config.VOLC_TTS_ACCESS_TOKEN,
+            "X-Api-Resource-Id": config.VOLC_TTS_CLUSTER,
+            "X-Api-Request-Id": str(uuid.uuid4()),
+            "Authorization": f"Bearer {config.VOLC_TTS_SECRET_KEY}"
+        }
+        payload = {
+            "user": {
+                "uid": "liqingzhao_pet_user"
+            },
+            "req_params": {
+                "text": text,
+                "speaker": speaker,
+                "audio_params": {
+                    "format": "pcm",  # 使用 PCM 格式可以真正的“一边下载一边播放”
+                    "sample_rate": 24000,
+                    "emotion": "storytelling"
+                }
+            }
+        }
+        # 建立 PyAudio 流媒体输出引擎
+        # 24000 Hz, 16-bit PCM, 单声道
+        p = pyaudio.PyAudio()
+        stream = p.open(format=pyaudio.paInt16,
+                        channels=1,
+                        rate=24000,
+                        output=True)
+        response = requests.post(config.VOLC_TTS_URL, headers=headers, json=payload, stream=True)
+        if response.status_code == 200:
+            for line in response.iter_lines():
+                if line:
+                    try:
+                        chunk = json.loads(line)
+                        if chunk.get("code") == 0 and chunk.get("data"):
+                            audio_bytes = base64.b64decode(chunk["data"])
+                            # 直接写入音频设备进行发声，没有任何磁盘 IO 和 MP3 解码延迟
+                            stream.write(audio_bytes)
+                    except json.JSONDecodeError:
+                        pass
+        else:
+            print(f"TTS API Error: {response.status_code} - {response.text}")
+    except Exception as e:
+        print(f"TTS Process Error: {e}")
+    finally:
+        # 安全销毁音频流
+        if stream is not None:
+            try:
+                stream.stop_stream()
+                stream.close()
+            except Exception:
+                pass
+        if p is not None:
+            try:
+                p.terminate()
+            except Exception:
+                pass
+class AudioPlayer(QObject):
+    """
+    Manager class to handle queuing and dispatching audio playback
+    """
+    playback_started = Signal()
+    playback_finished = Signal()
+    def __init__(self):
+        super().__init__()
+        self.workers: set[multiprocessing.Process] = set()
+        self.playing_text: str | None = None
+        self._check_timer = QTimer(self)
+        self._check_timer.timeout.connect(self._check_playback_status)
+        self._check_timer.setInterval(200)
+    def _check_playback_status(self):
+        # We periodically clear dead processes
+        alive = {p for p in self.workers if p.is_alive()}
+        was_playing = bool(self.workers)
+        self.workers = alive
+        if was_playing and not self.workers:
+            # All workers finished
+            self.playback_finished.emit()
+            self._check_timer.stop()
+    def stop(self):
+        """停止所有正在播放的语音进程"""
+        for p in self.workers:
+            if p.is_alive():
+                p.terminate()
+        was_playing = bool(self.workers)
+        self.workers.clear()
+        self.playing_text = None
+        if was_playing:
+            self.playback_finished.emit()
+            self._check_timer.stop()
+    def toggle_play(self, text: str):
+        """如果当前正在播放该文本，则停止；否则重新播放新的文本"""
+        if not text or not text.strip():
+            return
+        self.workers = {p for p in self.workers if p.is_alive()}
+        # 如果有正在播放的进程，且文本和当前点击的一样，说明用户想停止
+        if self.workers and self.playing_text == text:
+            self.stop()
+            return
+        # 否则，停止其他声音，开始播放当前的新声音
+        self.stop()
+        self.playing_text = text
+        p = multiprocessing.Process(target=_speak_process, args=(text, config.VOLC_TTS_SPEAKER))
+        p.daemon = True
+        p.start()
+        self.workers.add(p)
+        self.playback_started.emit()
+        self._check_timer.start()
+# ==========================================
+# File: video_capture.py
+# ==========================================
+import cv2
+import numpy as np
+from PySide6.QtCore import QThread, Signal
+from PySide6.QtGui import QImage
+class VideoCaptureWorker(QThread):
+    """
+    Sub-thread to handle continuous video capturing from webcam.
+    """
+    new_frame = Signal(QImage)
+    error = Signal(str)
+    def __init__(self, camera_index=0, parent=None):
+        super().__init__(parent)
+        self.camera_index = camera_index
+        self.running = False
+        self.cap = None
+    def run(self):
+        self.running = True
+        import platform
+        # 在 Windows 环境下，默认的 MSMF 后端（Media Foundation）经常会偶发 -1072873821 错误
+        # 改用更老但非常稳定的 DSHOW (DirectShow) 后端可以解决大多数帧截取失败问题
+        if platform.system() == "Windows":
+            self.cap = cv2.VideoCapture(self.camera_index, cv2.CAP_DSHOW)
+        else:
+            self.cap = cv2.VideoCapture(self.camera_index)
+        if not self.cap.isOpened():
+            self.error.emit(f"无法打开摄像头 (Index: {self.camera_index})")
+            self.running = False
+            return
+        while self.running:
+            ret, frame = self.cap.read()
+            if not ret:
+                self.error.emit("读取摄像头画面失败")
+                self.msleep(100) # Wait a bit before retrying or failing
+                continue
+            # Convert OpenCV BGR to RGB
+            rgb_image = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+            h, w, ch = rgb_image.shape
+            bytes_per_line = ch * w
+            # Create QImage from numpy array
+            q_img = QImage(rgb_image.data, w, h, bytes_per_line, QImage.Format.Format_RGB888)
+            # Emit the image to the main UI thread
+            # QImage must be independent before sending across threads to avoid memory corruption
+            self.new_frame.emit(q_img.copy())
+            # Control frame rate (~30 FPS)
+            self.msleep(30)
+        # Clean up camera safely within thread
+        if self.cap and self.cap.isOpened():
+            self.cap.release()
+    def stop(self):
+        self.running = False
+# ==========================================
+# File: session_manager.py
+# ==========================================
+import os
+import json
+import uuid
+import time
+from typing import List, Optional, Dict, Any
+from utils import get_data_dir
+class SessionManager:
+    """会话数据管理器，负责本地 JSON 文件读写和当前会话数据的维护"""
+    def __init__(self, sessions_dir: str = "sessions", character_id: str = ""):
+        base = os.path.join(get_data_dir(), sessions_dir)
+        if character_id:
+            self._sessions_dir = os.path.join(base, character_id)
+        else:
+            self._sessions_dir = base
+        os.makedirs(self._sessions_dir, exist_ok=True)
+        self.current_session_file: Optional[str] = None
+        self.chat_history: List[Dict[str, Any]] = []
+    def get_all_sessions(self) -> List[str]:
+        """返回所有会话文件路径（按时间倒序）"""
+        try:
+            files = [
+                os.path.join(self._sessions_dir, f)
+                for f in os.listdir(self._sessions_dir)
+                if f.endswith(".json")
+            ]
+            files.sort(key=os.path.getmtime, reverse=True)
+            return files
+        except Exception:
+            return []
+    def get_session_title(self, path: str) -> str:
+        """从会话文件提取标题（取第一条用户消息前20字）"""
+        try:
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+            for msg in data:
+                if msg.get("role") == "user":
+                    text = str(msg.get("content", "")).strip()
+                    if not text:
+                        if msg.get("_image_paths"):
+                            return "[图片]"
+                        return "[未命名内容]"
+                    if len(text) > 20:
+                        chars = []
+                        for i, ch in enumerate(text):
+                            if i >= 20:
+                                break
+                            chars.append(ch)
+                        return "".join(chars) + "…"
+                    return text
+            return os.path.basename(path)
+        except Exception:
+            return os.path.basename(path)
+    def load_session(self, path: str) -> List[Dict[str, Any]]:
+        """读取会话内容并设置为当前活动会话，返回历史消息列表"""
+        self.current_session_file = path
+        self.chat_history.clear()
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                self.chat_history = json.load(f)
+        except Exception:
+            pass
+        return self.chat_history
+    def new_session(self) -> None:
+        """开启新会话，清空当前内存历史并解绑文件"""
+        self.current_session_file = None
+        self.chat_history.clear()
+    def add_message(self, role: str, content: Any, image_paths: Optional[List[str]] = None) -> None:
+        """将新消息追加到当前内存历史中并自动执行保存"""
+        entry = {"role": role, "content": content}
+        if image_paths:
+            entry["_image_paths"] = image_paths
+        self.chat_history.append(entry)
+        self.save_session()
+    def append_to_session(self, path: str, role: str, content: Any, image_paths: Optional[List[str]] = None) -> None:
+        """为指定的会话文件追加记录（即使它不是当前正在显示的会话）"""
+        if path == self.current_session_file:
+            self.add_message(role, content, image_paths)
+            return
+        try:
+            if not os.path.exists(path):
+                return
+            with open(path, "r", encoding="utf-8") as f:
+                history = json.load(f)
+            entry = {"role": role, "content": content}
+            if image_paths:
+                entry["_image_paths"] = image_paths
+            history.append(entry)
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(history, f, ensure_ascii=False, indent=2)
+        except Exception:
+            pass
+    def save_session(self) -> None:
+        """持久化当前聊天历史到会话文件中"""
+        if not self.chat_history:
+            return
+        if self.current_session_file is None:
+            unique_id = str(uuid.uuid4().hex)[:8]
+            self.current_session_file = os.path.join(
+                self._sessions_dir, f"session_{int(time.time())}_{unique_id}.json"
+            )
+        try:
+            current_file = str(self.current_session_file)
+            with open(current_file, "w", encoding="utf-8") as f:
+                json.dump(self.chat_history, f, ensure_ascii=False, indent=2)
+        except Exception:
+            pass
+    def delete_session(self, path: str) -> bool:
+        """删除指定会话文件，如果正好是当前会话则开启新会话"""
+        try:
+            if os.path.exists(path):
+                os.remove(path)
+            # 如果删除的是当前会话，清空状态
+            if path == self.current_session_file:
+                self.new_session()
+            return True
+        except Exception:
+            return False
+# ==========================================
+# File: components.py
+# ==========================================
+import os
+from typing import List, Optional, Callable
+from PySide6.QtCore import QEvent, QPoint, QSize, Qt, Signal, QTimer
+from PySide6.QtGui import QColor, QFont, QMovie, QPixmap, QImage
+from PySide6.QtWidgets import (
+    QFrame,
+    QGraphicsDropShadowEffect,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QMenu,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
+import config
+class ChatBubbleItem(QWidget):
+    """单条聊天气泡（基于 _BubbleItem 提取）"""
+    def __init__(
+        self,
+        role: str,
+        text: str,
+        image_paths: Optional[List[str]] = None,
+        parent: Optional[QWidget] = None,
+        compact: bool = False,
+        on_play_requested: Optional[Callable[[str], None]] = None,
+    ) -> None:
+        super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self._movies: List[QMovie] = []
+        root = QHBoxLayout(self)
+        self.on_play_requested = on_play_requested
+        self.text_content = text
+        top_margin = 2 if compact else 14
+        root.setContentsMargins(10, top_margin, 10, 2)
+        root.setSpacing(4)
+        container = QFrame(self)
+        inner = QVBoxLayout(container)
+        inner.setContentsMargins(12, 8, 12, 8)
+        inner.setSpacing(6)
+        shadow = QGraphicsDropShadowEffect(self)
+        shadow.setBlurRadius(8)
+        shadow.setColor(QColor(0, 0, 0, 15))
+        shadow.setOffset(0, 1)
+        container.setGraphicsEffect(shadow)
+        if text:
+            bubble_text = QLabel(text)
+            bubble_text.setWordWrap(True)
+            bubble_text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            bubble_text.setFont(QFont("Microsoft YaHei UI", 10))
+            bubble_text.setMaximumWidth(350)
+            inner.addWidget(bubble_text)
+        if image_paths:
+            for p in image_paths:
+                if not p or not os.path.exists(p):
+                    continue
+                img = QLabel(container)
+                img.setMaximumWidth(250)
+                img.setAlignment(Qt.AlignmentFlag.AlignCenter)
+                img.setStyleSheet("background-color: transparent; border-radius: 8px;")
+                low = p.lower()
+                if low.endswith(".gif"):
+                    mv = QMovie(p)
+                    mv.setScaledSize(QSize(250, 180))
+                    img.setMovie(mv)
+                    mv.start()
+                    self._movies.append(mv)
+                else:
+                    pm = QPixmap(p)
+                    if not pm.isNull():
+                        img.setPixmap(pm.scaled(250, 250, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+                inner.addWidget(img)
+        if role == "user":
+            container.setStyleSheet("""
+                QFrame {
+                    background-color: #E3F2FD;
+                    border: 1px solid rgba(144, 202, 249, 40);
+                    border-radius: 14px;
+                    border-bottom-right-radius: 4px;
+                }
+            """)
+            root.addStretch(1)
+            root.addWidget(container, 0, Qt.AlignmentFlag.AlignRight)
+        else:
+            container.setStyleSheet("""
+                QFrame {
+                    background-color: #FFFFFF;
+                    border: 1px solid rgba(0, 0, 0, 10);
+                    border-radius: 14px;
+                    border-bottom-left-radius: 4px;
+                }
+            """)
+            action_widget = QWidget()
+            action_layout = QVBoxLayout(action_widget)
+            action_layout.setContentsMargins(0, 0, 0, 0)
+            action_layout.setSpacing(4)
+            action_layout.addWidget(container)
+            if self.on_play_requested:
+                play_btn = QPushButton("🔊 朗读")
+                play_btn.setFixedSize(60, 24)
+                play_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+                play_btn.setStyleSheet("""
+                    QPushButton {
+                        background-color: transparent;
+                        color: #8c7355;
+                        border: 1px solid #ddd;
+                        border-radius: 12px;
+                        font-size: 11px;
+                        padding-left: 4px;
+                        padding-right: 4px;
+                    }
+                    QPushButton:hover {
+                        background-color: #fcefe3;
+                        border: 1px solid #d4a373;
+                    }
+                """)
+                play_btn.clicked.connect(lambda: self.on_play_requested(self.text_content) if self.on_play_requested else None)
+                action_layout.addWidget(play_btn, alignment=Qt.AlignmentFlag.AlignLeft)
+            root.addWidget(action_widget, 0, Qt.AlignmentFlag.AlignLeft)
+            root.addStretch(1)
+class SidebarWidget(QFrame):
+    """侧边栏组件：包括新建对话按钮和历史会话列表"""
+    # 定义自定义信号
+    new_chat_requested = Signal()
+    session_selected = Signal(str, QListWidgetItem)
+    session_deleted = Signal(str, QListWidgetItem)
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.setFixedWidth(160)
+        sidebar_bg = getattr(config, "SIDEBAR_BG", "rgb(62, 140, 142)")
+        self.setStyleSheet(f"""
+            QFrame {{
+                background-color: {sidebar_bg};
+                border-top-left-radius: 12px;
+                border-bottom-left-radius: 12px;
+            }}
+        """)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(8, 12, 8, 12)
+        layout.setSpacing(8)
+        self.new_chat_btn = QPushButton("＋ 新对话")
+        self.new_chat_btn.setFixedHeight(36)
+        self.new_chat_btn.setToolTip("开启新对话")
+        self.new_chat_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.new_chat_btn.clicked.connect(self.new_chat_requested.emit)
+        self.new_chat_btn.setStyleSheet("""
+            QPushButton {
+                background-color: rgba(255, 255, 255, 40);
+                color: white;
+                border-radius: 8px;
+                font-size: 13px;
+                font-weight: bold;
+                font-family: "Microsoft YaHei UI";
+                border: 1px solid rgba(255, 255, 255, 50);
+            }
+            QPushButton:hover { background-color: rgba(255, 255, 255, 60); }
+            QPushButton:pressed { background-color: rgba(255, 255, 255, 30); }
+        """)
+        layout.addWidget(self.new_chat_btn)
+        sep = QFrame()
+        sep.setFrameShape(QFrame.Shape.HLine)
+        sep.setStyleSheet("background-color: rgba(255,255,255,30); max-height: 1px;")
+        layout.addWidget(sep)
+        self.session_list = QListWidget()
+        self.session_list.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
+        self.session_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.session_list.setStyleSheet("""
+            QListWidget {
+                background: transparent;
+                border: none;
+                outline: none;
+                font-family: "Microsoft YaHei UI";
+                font-size: 12px;
+                color: rgba(255,255,255,220);
+            }
+            QListWidget::item {
+                padding: 6px 8px;
+                border-radius: 6px;
+                border: none;
+            }
+            QListWidget::item:hover {
+                background-color: rgba(255,255,255,25);
+            }
+            QListWidget::item:selected {
+                background-color: rgba(255,255,255,45);
+                color: white;
+            }
+            QScrollBar:vertical {
+                width: 4px;
+                background: transparent;
+            }
+            QScrollBar::handle:vertical {
+                background: rgba(255,255,255,40);
+                border-radius: 2px;
+            }
+        """)
+        self.session_list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.session_list.customContextMenuRequested.connect(self._show_session_menu)
+        self.session_list.itemClicked.connect(lambda item: self.session_selected.emit(item.data(Qt.ItemDataRole.UserRole), item))
+        layout.addWidget(self.session_list, 1)
+    def populate_sessions(self, sessions_with_title: List[tuple[str, str]], current_session_path: Optional[str] = None):
+        """填充会话列表，接收 (path, title) 的元组列表"""
+        self.session_list.clear()
+        for path, title in sessions_with_title:
+            item = QListWidgetItem(title)
+            item.setData(Qt.ItemDataRole.UserRole, path)
+            item.setToolTip(path)
+            self.session_list.addItem(item)
+            if path == current_session_path:
+                self.session_list.setCurrentItem(item)
+    def highlight_session(self, path: str):
+        """高亮由 path 指定的会话项"""
+        for i in range(self.session_list.count()):
+            item = self.session_list.item(i)
+            if item and item.data(Qt.ItemDataRole.UserRole) == path:
+                self.session_list.setCurrentItem(item)
+                break
+    def _show_session_menu(self, pos: QPoint):
+        item = self.session_list.itemAt(pos)
+        if not item: return
+        menu = QMenu(self)
+        menu.setStyleSheet("""
+            QMenu {
+                background-color: #FFFFFF;
+                border: 1px solid #CCC;
+                border-radius: 4px;
+                padding: 4px;
+            }
+            QMenu::item {
+                padding: 4px 20px;
+                background-color: transparent;
+                color: #333;
+            }
+            QMenu::item:selected {
+                background-color: #E0E0E0;
+            }
+        """)
+        delete_action = menu.addAction("删除会话")
+        action = menu.exec(self.session_list.mapToGlobal(pos))
+        if action == delete_action:
+            self.session_deleted.emit(item.data(Qt.ItemDataRole.UserRole), item)
+class VideoChatWidget(QFrame):
+    """视频通话的画面预览组件"""
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.setFixedHeight(120)
+        self.setStyleSheet("""
+            QFrame {
+                background-color: rgba(0, 0, 0, 20);
+                border-radius: 8px;
+                margin: 0 12px;
+            }
+        """)
+        self.hide() # 默认隐藏
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(8, 8, 8, 8)
+        self.video_label = QLabel()
+        self.video_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.video_label.setStyleSheet("background: transparent; color: #555; font-size: 12px;")
+        self.video_label.setText("正在打开摄像头...")
+        layout.addWidget(self.video_label)
+        self.status_label = QLabel("正在聆听...")
+        self.status_label.setStyleSheet("color: #eb5e28; font-weight: bold; font-size: 13px;")
+        layout.addWidget(self.status_label)
+        layout.addStretch(1)
+    def update_frame(self, q_img: QImage):
+        pm = QPixmap.fromImage(q_img)
+        self.video_label.setPixmap(pm.scaled(160, 104, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+    def set_status(self, text: str):
+        self.status_label.setText(text)
+class InputBarWidget(QFrame):
+    """底部消息输入区域及相关控制器"""
+    send_requested = Signal(str, bool)  # text, web_search_enabled
+    voice_toggled = Signal()
+    upload_requested = Signal()
+    video_chat_toggled = Signal()
+    divination_requested = Signal()
+    bedtime_reading_requested = Signal()
+    blind_box_requested = Signal()
+    custom_greeting_requested = Signal()
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.web_search_enabled = False
+        main_layout = QVBoxLayout(self)
+        main_layout.setContentsMargins(12, 0, 12, 0)
+        main_layout.setSpacing(6)
+        # 联网搜索开关
+        self.web_search_btn = QPushButton("🌐 联网搜索：关")
+        self.web_search_btn.setFixedHeight(26)
+        self.web_search_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.web_search_btn.setCheckable(True)
+        self.web_search_btn.setChecked(False)
+        self.web_search_btn.clicked.connect(self._toggle_web_search)
+        self.web_search_btn.setStyleSheet("""
+            QPushButton {
+                background-color: transparent; color: #999;
+                border: 1px solid rgba(0,0,0,20); border-radius: 13px;
+                font-size: 11px; font-family: "Microsoft YaHei UI";
+                padding: 0 12px; margin: 0;
+            }
+            QPushButton:hover { background-color: rgba(0,0,0,8); }
+            QPushButton:checked {
+                background-color: #E8F5E9; color: #2E7D32;
+                border: 1px solid #A5D6A7;
+            }
+            QPushButton:checked:hover { background-color: #C8E6C9; }
+        """)
+        # 视频通话开关
+        self.video_chat_btn = QPushButton("📞 视频通话：关")
+        self.video_chat_btn.setFixedHeight(26)
+        self.video_chat_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.video_chat_btn.setCheckable(True)
+        self.video_chat_btn.setChecked(False)
+        self.video_chat_btn.clicked.connect(self._toggle_video_chat_btn)
+        self.video_chat_btn.setStyleSheet(self.web_search_btn.styleSheet())
+        # 占卜按钮
+        self.divination_btn = QPushButton("🔮 占卜")
+        self.divination_btn.setFixedHeight(26)
+        self.divination_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.divination_btn.clicked.connect(self.divination_requested.emit)
+        self.divination_btn.setStyleSheet(self.web_search_btn.styleSheet())
+        # 睡前伴读按钮
+        self.bedtime_reading_btn = QPushButton("🌙 睡前伴读")
+        self.bedtime_reading_btn.setFixedHeight(26)
+        self.bedtime_reading_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.bedtime_reading_btn.clicked.connect(self.bedtime_reading_requested.emit)
+        self.bedtime_reading_btn.setStyleSheet(self.web_search_btn.styleSheet())
+        # 诗歌盲盒按钮
+        self.blind_box_btn = QPushButton("🎁 诗歌盲盒")
+        self.blind_box_btn.setFixedHeight(26)
+        self.blind_box_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.blind_box_btn.clicked.connect(self.blind_box_requested.emit)
+        self.blind_box_btn.setStyleSheet(self.web_search_btn.styleSheet())
+        # 贺词定制按钮
+        self.custom_greeting_btn = QPushButton("✍️ 贺词定制")
+        self.custom_greeting_btn.setFixedHeight(26)
+        self.custom_greeting_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.custom_greeting_btn.clicked.connect(self.custom_greeting_requested.emit)
+        self.custom_greeting_btn.setStyleSheet(self.web_search_btn.styleSheet())
+        # 第一排：联网搜索与视频通话（防止被挤压导致图标消失）
+        row1_layout = QHBoxLayout()
+        row1_layout.setContentsMargins(0, 0, 0, 0)
+        row1_layout.setSpacing(6)
+        row1_layout.addWidget(self.web_search_btn)
+        row1_layout.addWidget(self.video_chat_btn)
+        row1_layout.addStretch(1)
+        # 第二排：特色功能按钮
+        row2_layout = QHBoxLayout()
+        row2_layout.setContentsMargins(0, 0, 0, 0)
+        row2_layout.setSpacing(6)
+        row2_layout.addWidget(self.divination_btn)
+        row2_layout.addWidget(self.bedtime_reading_btn)
+        row2_layout.addWidget(self.blind_box_btn)
+        row2_layout.addWidget(self.custom_greeting_btn)
+        row2_layout.addStretch(1)
+        main_layout.addLayout(row1_layout)
+        main_layout.addLayout(row2_layout)
+        # 底部输入条
+        self.input_bar = QFrame()
+        self.input_bar.setFixedHeight(50)
+        input_layout = QHBoxLayout(self.input_bar)
+        input_layout.setContentsMargins(0, 0, 0, 0)
+        input_layout.setSpacing(8)
+        self.voice_btn = QPushButton("🎤")
+        self.voice_btn.setFixedSize(36, 36)
+        self.voice_btn.setToolTip("点击录音 / 停止录音")
+        self.voice_btn.clicked.connect(self.voice_toggled.emit)
+        input_layout.addWidget(self.voice_btn)
+        self.upload_btn = QPushButton("+")
+        self.upload_btn.setFixedSize(36, 36)
+        self.upload_btn.setToolTip("上传图片")
+        self.upload_btn.clicked.connect(self.upload_requested.emit)
+        input_layout.addWidget(self.upload_btn)
+        self.input_field = QLineEdit()
+        self.input_field.setPlaceholderText("输入消息...")
+        self.input_field.setFixedHeight(40)
+        self.input_field.returnPressed.connect(self._on_send)
+        input_layout.addWidget(self.input_field)
+        self.send_btn = QPushButton("发送")
+        self.send_btn.setFixedSize(60, 40)
+        self.send_btn.clicked.connect(self._on_send)
+        input_layout.addWidget(self.send_btn)
+        main_layout.addWidget(self.input_bar)
+        self._apply_styles()
+    def _apply_styles(self):
+        btn_bg = getattr(config, "BUTTON_BG", "rgb(92, 136, 139)")
+        btn_hover = getattr(config, "BUTTON_HOVER", "rgb(77, 121, 124)")
+        btn_pressed = getattr(config, "BUTTON_PRESSED", "rgb(62, 106, 109)")
+        btn_style = f"""
+            QPushButton {{
+                background-color: {btn_bg}; color: white;
+                border: none; border-radius: 10px;
+                font-family: "Microsoft YaHei UI"; font-weight: bold;
+            }}
+            QPushButton:hover {{ background-color: {btn_hover}; }}
+            QPushButton:pressed {{ background-color: {btn_pressed}; }}
+        """
+        self.voice_btn.setStyleSheet(btn_style)
+        self.upload_btn.setStyleSheet(btn_style)
+        self.send_btn.setStyleSheet(btn_style)
+        self.input_field.setStyleSheet(f"""
+            QLineEdit {{
+                background-color: #FFFFFF;
+                border: 1px solid rgba(0, 0, 0, 10);
+                border-radius: 10px;
+                padding: 0 12px;
+                color: #333;
+                font-family: "Microsoft YaHei UI";
+            }}
+            QLineEdit:focus {{ border: 1px solid {btn_bg}; }}
+        """)
+    def _toggle_web_search(self):
+        self.web_search_enabled = self.web_search_btn.isChecked()
+        if self.web_search_enabled:
+            self.web_search_btn.setText("🌐 联网搜索：开")
+        else:
+            self.web_search_btn.setText("🌐 联网搜索：关")
+    def _toggle_video_chat_btn(self):
+        if self.video_chat_btn.isChecked():
+            self.video_chat_btn.setText("📞 视频通话：开")
+        else:
+            self.video_chat_btn.setText("📞 视频通话：关")
+        self.video_chat_toggled.emit()
+    def _on_send(self):
+        text = self.input_field.text().strip()
+        self.send_requested.emit(text, self.web_search_enabled)
+    def get_text(self) -> str:
+        return self.input_field.text().strip()
+    def clear_text(self):
+        self.input_field.clear()
+    def set_recording_state(self, is_recording: bool):
+        if is_recording:
+            self.voice_btn.setStyleSheet("background-color: #FF5252; color: white; border-radius: 10px;")
+            self.input_field.setPlaceholderText("准备录音环境中...")
+            self.input_field.setDisabled(True)
+            self.send_btn.setDisabled(True)
+        else:
+            self._apply_styles()
+            self.input_field.setDisabled(False)
+            self.send_btn.setDisabled(False)
+            self.input_field.setPlaceholderText("输入消息...")
+            self.input_field.setFocus()
+    def set_recording_status_text(self, msg: str):
+        self.input_field.setPlaceholderText(msg)
+    def append_text(self, text: str):
+        current_text = self.input_field.text()
+        self.input_field.setText(f"{current_text} {text}".strip())
+# ==========================================
+# File: ui_chat.py
+# ==========================================
+"""
+聊天对话框 UI 类（经重构）
+作为 Main Controller，组装子组件与业务 Manager。
+"""
+import os
+import json
+from typing import List, Optional
+from PySide6.QtCore import QEvent, QPoint, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QPixmap
+from PySide6.QtWidgets import (
+    QDialog, QFrame, QGroupBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
+    QPushButton, QTabWidget, QVBoxLayout, QWidget, QFileDialog, QGraphicsDropShadowEffect,
+    QCheckBox, QDialogButtonBox, QLineEdit
+)
+import config
+from api_models import ModelAPI
+from ui_feature_dialogs import (
+    DivinationDialog, BlindBoxDialog, CustomGreetingDialog,
+    DivinationResultDialog, BlindBoxResultDialog, CustomGreetingResultDialog,
+)
+from audio_player import AudioPlayer
+                self.video_chat_widget.set_status("连续监听中...")
+        else:
+            # 用户已经切走了，只需默默写回硬盘中的原会话即可
+            if session_file:
+                self.session_manager.append_to_session(session_file, "assistant", reply_text)
+    def on_api_error(self, error_msg: str, session_file: Optional[str] = None) -> None:
+        if session_file == self.session_manager.current_session_file:
+            self.remove_loading_bubble()
+            self.add_message("assistant", f"出错了：\n{error_msg}")
+        else:
+            if session_file:
+                self.session_manager.append_to_session(session_file, "assistant", f"出错了：\n{error_msg}")
+# ==========================================
+# File: ui_feature_dialogs.py
+# ==========================================
+"""
+诗歌盲盒 / 占卜 / 贺词定制 —— 独立功能弹窗与结果展示
+包含：
+  - 三个信息收集弹窗（从 ui_chat.py 迁移）
+  - 一个通用结果展示基类 FeatureResultDialog
+  - 三个专属结果展示窗口
+"""
+from PySide6.QtCore import Qt, QTimer, QPropertyAnimation, QEasingCurve, QPoint
+from PySide6.QtWidgets import (
+    QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
+    QFrame, QLineEdit, QComboBox, QFormLayout, QApplication,
+    QGraphicsDropShadowEffect, QGraphicsOpacityEffect
+)
+from PySide6.QtGui import QColor, QFont
+from api_models import ModelAPI
+import config
+# ============================================================
+#   信息收集弹窗（原样迁移自 ui_chat.py）
+# ============================================================
+class DivinationDialog(QDialog):
+    """占卜信息输入弹窗"""
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("AI占卜 / 运势签")
+        self.setFixedSize(350, 400)
+        self.setStyleSheet("""
+            QDialog { background-color: #F8F4ED; }
+            QLabel { color: #4A6F72; font-size: 14px; font-family: 'Microsoft YaHei UI'; font-weight: bold; }
+            QLineEdit, QComboBox {
+                padding: 6px; border: 1px solid #C4D6D6; border-radius: 6px;
+                background-color: white; font-family: 'Microsoft YaHei UI'; color: #333;
+            }
+            QLineEdit:focus, QComboBox:focus { border: 1px solid #5C888B; }
+            QPushButton {
+                background-color: #5C888B; color: white; border: none; border-radius: 8px;
+                padding: 8px 16px; font-family: 'Microsoft YaHei UI'; font-weight: bold;
+            }
+            QPushButton:hover { background-color: #4F7A7D; }
+            QPushButton:pressed { background-color: #3F6669; }
+        """)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(20, 20, 20, 20)
+        layout.setSpacing(15)
+        title = QLabel("🔮 开启专属运势")
+        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        title.setStyleSheet("font-size: 18px; margin-bottom: 10px;")
+        layout.addWidget(title)
+        form_layout = QFormLayout()
+        form_layout.setSpacing(12)
+        self.name_input = QLineEdit()
+        self.name_input.setPlaceholderText("您的称呼（如：王先生/苏姑娘）")
+        form_layout.addRow("姓名称呼:", self.name_input)
+        self.birth_input = QLineEdit()
+        self.birth_input.setPlaceholderText("如：1990年8月15日")
+        form_layout.addRow("出生日期:", self.birth_input)
+        self.gender_combo = QComboBox()
+        self.gender_combo.addItems(["男", "女", "保密"])
+        form_layout.addRow("性       别:", self.gender_combo)
+        self.focus_input = QLineEdit()
+        self.focus_input.setPlaceholderText("如：事业、姻缘、学业、近期烦恼等")
+        form_layout.addRow("所求之事:", self.focus_input)
+        layout.addLayout(form_layout)
+        btn_layout = QHBoxLayout()
+        self.submit_btn = QPushButton("开始占卜")
+        self.submit_btn.clicked.connect(self.accept)
+        self.cancel_btn = QPushButton("取消")
+        self.cancel_btn.setStyleSheet("QPushButton { background-color: #E0E0E0; color: #555; } QPushButton:hover { background-color: #D6D6D6; }")
+        self.cancel_btn.clicked.connect(self.reject)
+        btn_layout.addWidget(self.cancel_btn)
+        btn_layout.addWidget(self.submit_btn)
+        layout.addLayout(btn_layout)
+    def get_divination_data(self) -> dict:
+        return {
+            "name": self.name_input.text().strip() or "有缘人",
+            "birthdate": self.birth_input.text().strip() or "未知",
+            "gender": self.gender_combo.currentText(),
+            "focus": self.focus_input.text().strip() or "总体运势"
+        }
+class BlindBoxDialog(QDialog):
+    """诗歌盲盒提示与类型选择弹窗"""
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("诗歌盲盒抽取")
+        self.setFixedSize(320, 250)
+        self.setStyleSheet("""
+            QDialog { background-color: #F8F4ED; }
+            QLabel { color: #4A6F72; font-size: 14px; font-family: 'Microsoft YaHei UI'; font-weight: bold; }
+            QComboBox { padding: 6px; border: 1px solid #C4D6D6; border-radius: 6px; background-color: white; font-family: 'Microsoft YaHei UI'; color: #333; }
+            QPushButton { background-color: #5C888B; color: white; border: none; border-radius: 8px; padding: 8px 16px; font-family: 'Microsoft YaHei UI'; font-weight: bold; }
+            QPushButton:hover { background-color: #4F7A7D; }
+        """)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(20, 20, 20, 20)
+        layout.setSpacing(15)
+        title = QLabel("🎁 抽取今日专属诗歌盲盒")
+        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        title.setStyleSheet("font-size: 16px; margin-bottom: 5px;")
+        layout.addWidget(title)
+        desc = QLabel("盲盒内含为不同对象特制的专属诗歌，\n也许会有意想不到的惊喜哦！")
+        desc.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        desc.setStyleSheet("font-size: 13px; color: #666; font-weight: normal; margin-bottom: 15px;")
+        layout.addWidget(desc)
+        form_layout = QFormLayout()
+        self.type_combo = QComboBox()
+        self.type_combo.addItems(["盲选（完全随机）", "专属情诗（赠恋人）", "专属赠言（赠知己）", "今日运势（给自己）"])
+        form_layout.addRow("盲盒类型:", self.type_combo)
+        layout.addLayout(form_layout)
+        btn_layout = QHBoxLayout()
+        self.submit_btn = QPushButton("拆开盲盒")
+        self.submit_btn.clicked.connect(self.accept)
+        self.cancel_btn = QPushButton("取消")
+        self.cancel_btn.setStyleSheet("background-color: #E0E0E0; color: #555;")
+        self.cancel_btn.clicked.connect(self.reject)
+        btn_layout.addWidget(self.cancel_btn)
+        btn_layout.addWidget(self.submit_btn)
+        layout.addLayout(btn_layout)
+    def get_box_type(self) -> str:
+        return self.type_combo.currentText()
+class CustomGreetingDialog(QDialog):
+    """AI贺词/誓词定制弹窗"""
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("专属贺词定制")
+        self.setFixedSize(380, 380)
+        self.setStyleSheet("""
+            QDialog { background-color: #F8F4ED; }
+            QLabel { color: #4A6F72; font-size: 14px; font-family: 'Microsoft YaHei UI'; font-weight: bold; }
+            QLineEdit, QComboBox { padding: 6px; border: 1px solid #C4D6D6; border-radius: 6px; background-color: white; font-family: 'Microsoft YaHei UI'; color: #333; }
+            QPushButton { background-color: #5C888B; color: white; border: none; border-radius: 8px; padding: 8px 16px; font-family: 'Microsoft YaHei UI'; font-weight: bold; }
+            QPushButton:hover { background-color: #4F7A7D; }
+        """)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(20, 20, 20, 20)
+        layout.setSpacing(15)
+        title = QLabel("✍️ AI 贺词定制")
+        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        title.setStyleSheet("font-size: 18px; margin-bottom: 10px;")
+        layout.addWidget(title)
+        form_layout = QFormLayout()
+        form_layout.setSpacing(12)
+        self.scene_combo = QComboBox()
+        self.scene_combo.addItems(["婚礼誓词/祝福", "长辈寿宴贺词", "金榜题名祝福", "满月/百日宴", "开业大吉贺词"])
+        form_layout.addRow("定制场景:", self.scene_combo)
+        self.names_input = QLineEdit()
+        self.names_input.setPlaceholderText("如：新郎张三、新娘李四，或李爷爷")
+        form_layout.addRow("主 角 名:", self.names_input)
+        self.elements_input = QLineEdit()
+        self.elements_input.setPlaceholderText("如：相识于西湖，喜欢梅花等")
+        form_layout.addRow("核心元素:", self.elements_input)
+        self.style_combo = QComboBox()
+        self.style_combo.addItems(["唯美古风", "庄重典雅", "喜庆热烈", "清新隽永"])
+        form_layout.addRow("文字风格:", self.style_combo)
+        layout.addLayout(form_layout)
+        btn_layout = QHBoxLayout()
+        self.submit_btn = QPushButton("开始创作")
+        self.submit_btn.clicked.connect(self.accept)
+        self.cancel_btn = QPushButton("取消")
+        self.cancel_btn.setStyleSheet("background-color: #E0E0E0; color: #555;")
+        self.cancel_btn.clicked.connect(self.reject)
+        btn_layout.addWidget(self.cancel_btn)
+        btn_layout.addWidget(self.submit_btn)
+        layout.addLayout(btn_layout)
+    def get_custom_data(self) -> dict:
+        return {
+            "scene": self.scene_combo.currentText(),
+            "names": self.names_input.text().strip() or "未指定名字",
+            "elements": self.elements_input.text().strip() or "无特殊元素",
+            "style": self.style_combo.currentText()
+        }
+# ============================================================
+#   通用结果展示基类
+# ============================================================
+class FeatureResultDialog(QDialog):
+    """
+    通用的功能结果展示窗口基类。
+    子类只需实现：
+      - _build_loading_content(): 返回 loading 状态下的提示文字/图标
+      - _build_result_display(text): 将 API 返回文字渲染到结果区
+      - _window_title(): 窗口左上角标题
+      - _accent_color(): 主题强调色（十六进制）
+    """
+    def __init__(self, prompt: str, parent=None):
+        super().__init__(parent)
+        self.prompt = prompt
+        self._drag_pos = None
+        self._result_text = ""
+        # 窗口属性
+        self.setFixedSize(520, 480)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Dialog)
+        # ---- 创建 API 实例 ----
+        self.api = ModelAPI(config.API_KEY, config.BASE_URL, config.MODEL_NAME)
+        # ---- 构建 UI ----
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        self.bg_frame = QFrame(self)
+        self.bg_frame.setStyleSheet(f"""
+            QFrame {{
+                background-color: #1a1a2e;
+                border-radius: 16px;
+                border: 1px solid {self._accent_color()};
+            }}
+        """)
+        shadow = QGraphicsDropShadowEffect(self)
+        shadow.setBlurRadius(25)
+        shadow.setColor(QColor(0, 0, 0, 160))
+        shadow.setOffset(0, 6)
+        self.bg_frame.setGraphicsEffect(shadow)
+        root.addWidget(self.bg_frame)
+        self.inner_layout = QVBoxLayout(self.bg_frame)
+        self.inner_layout.setContentsMargins(24, 18, 24, 18)
+        self.inner_layout.setSpacing(12)
+        # -- 顶栏：标题 + 关闭 --
+        top = QHBoxLayout()
+        title_lbl = QLabel(self._window_title())
+        title_lbl.setStyleSheet(f"color: #f0e6d2; font-size: 17px; font-weight: bold; font-family: 'Kaiti', '楷体', serif;")
+        close_btn = QPushButton("×")
+        close_btn.setFixedSize(26, 26)
+        close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        close_btn.setStyleSheet("QPushButton { background: transparent; color: #888; font-size: 18px; border: none; } QPushButton:hover { color: #fff; }")
+        close_btn.clicked.connect(self.reject)
+        top.addWidget(title_lbl)
+        top.addStretch()
+        top.addWidget(close_btn)
+        self.inner_layout.addLayout(top)
+        # -- 分隔线 --
+        line = QFrame()
+        line.setFrameShape(QFrame.Shape.HLine)
+        line.setStyleSheet(f"background-color: {self._accent_color()}; max-height: 1px; margin: 2px 0;")
+        self.inner_layout.addWidget(line)
+        # -- 主内容区 --
+        self.content_label = QLabel()
+        self.content_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.content_label.setWordWrap(True)
+        self.content_label.setStyleSheet("""
+            QLabel {
+                color: #e5e5e5;
+                font-size: 18px;
+                font-family: 'Kaiti', '楷体', 'STKaiti', serif;
+                line-height: 1.8;
+                padding: 16px;
+            }
+        """)
+        self.inner_layout.addWidget(self.content_label, 1)
+        # -- 底部按钮区 --
+        self.btn_bar = QHBoxLayout()
+        self.btn_bar.setSpacing(12)
+        self.copy_btn = QPushButton("📋 复制内容")
+        self.copy_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.copy_btn.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {self._accent_color()}; color: white; border: none;
+                border-radius: 8px; padding: 8px 20px; font-family: 'Microsoft YaHei UI'; font-weight: bold;
+            }}
+            QPushButton:hover {{ background-color: {self._accent_hover()}; }}
+        """)
+        self.copy_btn.clicked.connect(self._copy_result)
+        self.copy_btn.hide()  # loading 时隐藏
+        self.close_btn_bottom = QPushButton("关闭")
+        self.close_btn_bottom.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.close_btn_bottom.setStyleSheet("""
+            QPushButton {
+                background-color: rgba(255,255,255,0.1); color: #aaa; border: 1px solid rgba(255,255,255,0.15);
+                border-radius: 8px; padding: 8px 20px; font-family: 'Microsoft YaHei UI';
+            }
+            QPushButton:hover { background-color: rgba(255,255,255,0.2); color: #fff; }
+        """)
+        self.close_btn_bottom.clicked.connect(self.reject)
+        self.btn_bar.addStretch()
+        self.btn_bar.addWidget(self.copy_btn)
+        self.btn_bar.addWidget(self.close_btn_bottom)
+        self.btn_bar.addStretch()
+        self.inner_layout.addLayout(self.btn_bar)
+        # 显示 loading
+        self._show_loading()
+        # 启动 API 调用
+        QTimer.singleShot(100, self._call_api)
+    # ---------- 子类可覆写 ----------
+    def _window_title(self) -> str:
+        return "功能结果"
+    def _accent_color(self) -> str:
+        return "#5c888b"
+    def _accent_hover(self) -> str:
+        return "#4f7a7d"
+    def _loading_text(self) -> str:
+        return "正在生成中..."
+    def _loading_emoji(self) -> str:
+        return "⏳"
+    # ---------- 内部逻辑 ----------
+    def _show_loading(self):
+        """显示 loading 状态，带动态省略号动画"""
+        self._loading_dots = 0
+        self._loading_base = self._loading_text().rstrip(".")
+        self.content_label.setText(
+            f"<div style='text-align:center; padding-top: 80px;'>"
+            f"<span style='font-size: 48px;'>{self._loading_emoji()}</span><br><br>"
+            f"<span style='font-size: 16px; color: #a0a0a0;'>{self._loading_text()}</span>"
+            f"</div>"
+        )
+        self._loading_timer = QTimer(self)
+        self._loading_timer.timeout.connect(self._animate_loading)
+        self._loading_timer.start(500)
+    def _animate_loading(self):
+        self._loading_dots = (self._loading_dots + 1) % 4
+        dots = "." * self._loading_dots
+        self.content_label.setText(
+            f"<div style='text-align:center; padding-top: 80px;'>"
+            f"<span style='font-size: 48px;'>{self._loading_emoji()}</span><br><br>"
+            f"<span style='font-size: 16px; color: #a0a0a0;'>{self._loading_base}{dots}</span>"
+            f"</div>"
+        )
+    def _call_api(self):
+        system_prompt = getattr(config, "SYSTEM_PROMPT", "")
+        messages = []
+        if system_prompt:
+            messages.append({"role": "system", "content": system_prompt})
+        messages.append({"role": "user", "content": self.prompt})
+        self.api.chat(
+            messages=messages,
+            on_success=self._on_api_success,
+            on_error=self._on_api_error,
+            web_search=False,
+        )
+    def _on_api_success(self, response: dict):
+        self._loading_timer.stop()
+        self._result_text = self.api.get_response_text(response)
+        self._display_result(self._result_text)
+        self.copy_btn.show()
+    def _on_api_error(self, error_msg: str):
+        self._loading_timer.stop()
+        self.content_label.setText(
+            f"<div style='text-align:center; padding-top: 60px;'>"
+            f"<span style='font-size: 36px;'>😔</span><br><br>"
+            f"<span style='font-size: 14px; color: #e57373;'>生成失败</span><br>"
+            f"<span style='font-size: 12px; color: #999;'>{error_msg}</span>"
+            f"</div>"
+        )
+    def _display_result(self, text: str):
+        """将结果文字渲染到 content_label，子类可覆写以自定义排版"""
+        formatted = text.replace("\n", "<br>")
+        self.content_label.setText(
+            f"<div style='text-align: center; line-height: 1.8;'>"
+            f"<span style='font-size: 18px; color: #e5e5e5;'>{formatted}</span>"
+            f"</div>"
+        )
+    def _copy_result(self):
+        if self._result_text:
+            clipboard = QApplication.clipboard()
+            clipboard.setText(self._result_text)
+            self.copy_btn.setText("✅ 已复制")
+            QTimer.singleShot(2000, lambda: self.copy_btn.setText("📋 复制内容"))
+    # ---------- 拖拽支持 ----------
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._drag_pos = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
+            event.accept()
+    def mouseMoveEvent(self, event):
+        if event.buttons() == Qt.MouseButton.LeftButton and self._drag_pos is not None:
+            self.move(event.globalPosition().toPoint() - self._drag_pos)
+            event.accept()
+    def mouseReleaseEvent(self, event):
+        self._drag_pos = None
+        event.accept()
+# ============================================================
+#   诗词盲盒 结果展示窗口
+# ============================================================
+class BlindBoxResultDialog(FeatureResultDialog):
+    """诗词盲盒独立结果展示"""
+    def _window_title(self) -> str:
+        return "🎁 诗歌盲盒"
+    def _accent_color(self) -> str:
+        return "#c0392b"
+    def _accent_hover(self) -> str:
+        return "#a93226"
+    def _loading_text(self) -> str:
+        return "正在拆开盲盒..."
+    def _loading_emoji(self) -> str:
+        return "🎁"
+    def _display_result(self, text: str):
+        formatted = text.replace("\n", "<br>")
+        self.content_label.setText(
+            f"<div style='text-align: center; line-height: 2.0;'>"
+            f"<span style='font-size: 14px; color: #e8a87c;'>—— 盲盒诗歌 ——</span><br><br>"
+            f"<span style='font-size: 18px; color: #f0e6d2;'>{formatted}</span>"
+            f"</div>"
+        )
+# ============================================================
+#   占卜 结果展示窗口
+# ============================================================
+class DivinationResultDialog(FeatureResultDialog):
+    """占卜结果独立展示"""
+    def _window_title(self) -> str:
+        return "🔮 运势签文"
+    def _accent_color(self) -> str:
+        return "#8e44ad"
+    def _accent_hover(self) -> str:
+        return "#7d3c98"
+    def _loading_text(self) -> str:
+        return "正在摇签问卦..."
+    def _loading_emoji(self) -> str:
+        return "🔮"
+    def _display_result(self, text: str):
+        formatted = text.replace("\n", "<br>")
+        self.content_label.setText(
+            f"<div style='text-align: center; line-height: 2.0;'>"
+            f"<span style='font-size: 14px; color: #bb8fce;'>—— 签 文 ——</span><br><br>"
+            f"<span style='font-size: 17px; color: #f0e6d2;'>{formatted}</span>"
+            f"</div>"
+        )
+# ============================================================
+#   贺词定制 结果展示窗口
+# ============================================================
+class CustomGreetingResultDialog(FeatureResultDialog):
+    """贺词定制结果独立展示"""
+    def _window_title(self) -> str:
+        return "✍️ 专属贺词"
+    def _accent_color(self) -> str:
+        return "#d4a574"
+    def _accent_hover(self) -> str:
+        return "#c49464"
+    def _loading_text(self) -> str:
+        return "正在挥毫创作..."
+    def _loading_emoji(self) -> str:
+        return "✍️"
+    def _display_result(self, text: str):
+        formatted = text.replace("\n", "<br>")
+        self.content_label.setText(
+            f"<div style='text-align: center; line-height: 2.0;'>"
+            f"<span style='font-size: 14px; color: #d4a574;'>—— 贺 词 ——</span><br><br>"
+            f"<span style='font-size: 17px; color: #f0e6d2;'>{formatted}</span>"
+            f"</div>"
+        )
+# ==========================================
+# File: ui_character_select.py
+# ==========================================
+"""
+角色选择界面
+启动时展示 10 位中外文学巨匠的卡片，用户点击选择后启动桌宠。
+"""
+from typing import Optional
+from PySide6.QtCore import Qt, Signal, QPropertyAnimation, QEasingCurve, QPoint
+from PySide6.QtGui import QColor, QFont, QMouseEvent, QPainter, QPainterPath, QLinearGradient
+from PySide6.QtWidgets import (
+    QApplication, QFrame, QGraphicsDropShadowEffect, QGridLayout, QHBoxLayout,
+    QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget,
+)
+from characters import get_all_characters, Character
+# ---------------------------------------------------------------------------
+#  单 个 角 色 卡 片
+# ---------------------------------------------------------------------------
+class CharacterCard(QFrame):
+    """可点击的角色卡片，鼠标悬停时放大并投射阴影"""
+    clicked = Signal(str)   # 发送 character_id
+    def __init__(self, character: Character, parent: Optional[QWidget] = None):
+        super().__init__(parent)
+        self._char = character
+        self.setFixedSize(165, 240)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setObjectName("charCard")
+        # --- 阴影 ---
+        self._shadow = QGraphicsDropShadowEffect(self)
+        self._shadow.setBlurRadius(16)
+        self._shadow.setOffset(0, 4)
+        self._shadow.setColor(QColor(0, 0, 0, 40))
+        self.setGraphicsEffect(self._shadow)
+        # --- 卡片内容 ---
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        # 顶部色块（时代标签）
+        header = QFrame()
+        header.setFixedHeight(75)
+        header.setStyleSheet(f"""
+            QFrame {{
+                background-color: {character.theme_color};
+                border-top-left-radius: 14px;
+                border-top-right-radius: 14px;
+            }}
+        """)
+        header_layout = QVBoxLayout(header)
+        header_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        era_label = QLabel(character.era)
+        era_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        era_label.setStyleSheet("""
+            QLabel {
+                color: rgba(255,255,255,200);
+                font-size: 13px;
+                font-family: "Microsoft YaHei UI";
+            }
+        """)
+        header_layout.addWidget(era_label)
+        # 大号角色名
+        name_label = QLabel(character.name)
+        name_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        name_label.setStyleSheet("""
+            QLabel {
+                color: #FFFFFF;
+                font-size: 22px;
+                font-weight: 800;
+                font-family: "Microsoft YaHei UI", "SimSun";
+                letter-spacing: 2px;
+            }
+        """)
+        header_layout.addWidget(name_label)
+        layout.addWidget(header)
+        # 底部白色区域
+        body = QFrame()
+        body.setStyleSheet("""
+            QFrame {
+                background-color: #FFFFFF;
+                border-bottom-left-radius: 14px;
+                border-bottom-right-radius: 14px;
+            }
+        """)
+        body_layout = QVBoxLayout(body)
+        body_layout.setContentsMargins(10, 10, 10, 12)
+        body_layout.setSpacing(6)
+        desc_label = QLabel(character.description)
+        desc_label.setWordWrap(True)
+        desc_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        desc_label.setStyleSheet("""
+            QLabel {
+                color: #555;
+                font-size: 11px;
+                font-family: "Microsoft YaHei UI";
+                line-height: 1.5;
+            }
+        """)
+        body_layout.addWidget(desc_label)
+        body_layout.addStretch(1)
+        # 选择按钮
+        select_btn = QPushButton("选择 TA")
+        select_btn.setFixedHeight(28)
+        select_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        select_btn.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {character.theme_color};
+                color: white;
+                border: none;
+                border-radius: 14px;
+                font-size: 11px;
+                font-weight: 600;
+                font-family: "Microsoft YaHei UI";
+                padding: 0 14px;
+            }}
+            QPushButton:hover {{
+                background-color: {character.theme_color.replace('180)', '220)')};
+            }}
+        """)
+        select_btn.clicked.connect(lambda: self.clicked.emit(self._char.id))
+        body_layout.addWidget(select_btn, alignment=Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(body, 1)
+        # 默认样式
+        self.setStyleSheet("""
+            #charCard {
+                border-radius: 14px;
+                background: transparent;
+            }
+        """)
+    # --- 悬停动画 ---
+    def enterEvent(self, event):
+        self._shadow.setBlurRadius(28)
+        self._shadow.setOffset(0, 8)
+        self._shadow.setColor(QColor(0, 0, 0, 70))
+        super().enterEvent(event)
+    def leaveEvent(self, event):
+        self._shadow.setBlurRadius(16)
+        self._shadow.setOffset(0, 4)
+        self._shadow.setColor(QColor(0, 0, 0, 40))
+        super().leaveEvent(event)
+    def mousePressEvent(self, event: QMouseEvent):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit(self._char.id)
+        super().mousePressEvent(event)
+# ---------------------------------------------------------------------------
+#  角 色 选 择 主 窗 口
+# ---------------------------------------------------------------------------
+class CharacterSelectWindow(QWidget):
+    """角色选择窗口，展示 10 位文学巨匠卡片"""
+    character_selected = Signal(str)  # 选中后发送 character_id
+    def __init__(self, parent: Optional[QWidget] = None):
+        super().__init__(parent)
+        self.setWindowTitle("选择你的文学知音")
+        self.setFixedSize(960, 680)
+        self.setWindowFlags(
+            Qt.WindowType.FramelessWindowHint
+        )
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self._dragging = False
+        self._drag_offset = QPoint(0, 0)
+        self._init_ui()
+        self._center_on_screen()
+    def _center_on_screen(self):
+        screen = QApplication.primaryScreen().availableGeometry()
+        x = (screen.width() - self.width()) // 2
+        y = (screen.height() - self.height()) // 2
+        self.move(x, y)
+    def _init_ui(self):
+        # 全局根布局
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        # 外框 wrapper（用于阴影）
+        wrapper = QFrame()
+        wrapper.setObjectName("selectWrapper")
+        wrapper.setStyleSheet("""
+            #selectWrapper {
+                background-color: #F5F0E8;
+                border-radius: 16px;
+            }
+        """)
+        shadow = QGraphicsDropShadowEffect(self)
+        shadow.setBlurRadius(40)
+        shadow.setOffset(0, 10)
+        shadow.setColor(QColor(0, 0, 0, 80))
+        wrapper.setGraphicsEffect(shadow)
+        main_layout = QVBoxLayout(wrapper)
+        main_layout.setContentsMargins(24, 16, 24, 24)
+        main_layout.setSpacing(12)
+        # --- 顶栏 ---
+        top_bar = QHBoxLayout()
+        title_label = QLabel("📜 选择你的文学知音")
+        title_label.setStyleSheet("""
+            QLabel {
+                color: #3A3A3A;
+                font-size: 22px;
+                font-weight: 700;
+                font-family: "Microsoft YaHei UI", "SimHei";
+            }
+        """)
+        top_bar.addWidget(title_label)
+        top_bar.addStretch(1)
+        subtitle = QLabel("穿越时空，与文学巨匠为伴")
+        subtitle.setStyleSheet("""
+            QLabel {
+                color: #999;
+                font-size: 13px;
+                font-family: "Microsoft YaHei UI";
+            }
+        """)
+        top_bar.addWidget(subtitle)
+        close_btn = QPushButton("×")
+        close_btn.setFixedSize(32, 32)
+        close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        close_btn.setStyleSheet("""
+            QPushButton {
+                background: transparent;
+                color: #999;
+                font-size: 22px;
+                border-radius: 16px;
+            }
+            QPushButton:hover {
+                background-color: rgba(0,0,0,15);
+                color: #333;
+            }
+        """)
+        close_btn.clicked.connect(self.close)
+        top_bar.addWidget(close_btn)
+        main_layout.addLayout(top_bar)
+        # --- 分类标签 ---
+        section_cn = QLabel("🇨🇳 中国文学")
+        section_cn.setStyleSheet("""
+            QLabel {
+                color: #6B4226;
+                font-size: 15px;
+                font-weight: 600;
+                font-family: "Microsoft YaHei UI";
+                padding: 4px 0;
+            }
+        """)
+        main_layout.addWidget(section_cn)
+        # --- 滚动区域(中国) ---
+        cn_scroll = QScrollArea()
+        cn_scroll.setWidgetResizable(True)
+        cn_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        cn_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        cn_scroll.setFixedHeight(260)
+        cn_scroll.setStyleSheet("QScrollArea { background: transparent; border: none; }")
+        cn_container = QWidget()
+        cn_container.setStyleSheet("background: transparent;")
+        cn_grid = QHBoxLayout(cn_container)
+        cn_grid.setContentsMargins(4, 4, 4, 4)
+        cn_grid.setSpacing(10)
+        characters = get_all_characters()
+        cn_chars = [c for c in characters if c.era in ("秦", "汉", "唐", "宋", "元")]
+        for char in cn_chars:
+            card = CharacterCard(char)
+            card.clicked.connect(self._on_card_clicked)
+            cn_grid.addWidget(card)
+        cn_grid.addStretch(1)
+        cn_scroll.setWidget(cn_container)
+        main_layout.addWidget(cn_scroll)
+        # --- 分类标签 ---
+        section_world = QLabel("🌍 世界文学")
+        section_world.setStyleSheet("""
+            QLabel {
+                color: #2E4057;
+                font-size: 15px;
+                font-weight: 600;
+                font-family: "Microsoft YaHei UI";
+                padding: 4px 0;
+            }
+        """)
+        main_layout.addWidget(section_world)
+        # --- 滚动区域(世界) ---
+        world_scroll = QScrollArea()
+        world_scroll.setWidgetResizable(True)
+        world_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        world_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        world_scroll.setFixedHeight(260)
+        world_scroll.setStyleSheet("QScrollArea { background: transparent; border: none; }")
+        world_container = QWidget()
+        world_container.setStyleSheet("background: transparent;")
+        world_grid = QHBoxLayout(world_container)
+        world_grid.setContentsMargins(4, 4, 4, 4)
+        world_grid.setSpacing(10)
+        world_chars = [c for c in characters if c.era not in ("秦", "汉", "唐", "宋", "元")]
+        for char in world_chars:
+            card = CharacterCard(char)
+            card.clicked.connect(self._on_card_clicked)
+            world_grid.addWidget(card)
+        world_grid.addStretch(1)
+        world_scroll.setWidget(world_container)
+        main_layout.addWidget(world_scroll)
+        root.addWidget(wrapper)
+    def _on_card_clicked(self, character_id: str):
+        self.character_selected.emit(character_id)
+        self.close()
+    # --- 无边框拖拽 ---
+    def mousePressEvent(self, event: QMouseEvent):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._dragging = True
+            self._drag_offset = event.globalPosition().toPoint() - self.pos()
+        super().mousePressEvent(event)
+    def mouseMoveEvent(self, event: QMouseEvent):
+        if self._dragging:
+            self.move(event.globalPosition().toPoint() - self._drag_offset)
+        super().mouseMoveEvent(event)
+    def mouseReleaseEvent(self, event: QMouseEvent):
+        self._dragging = False
+        super().mouseReleaseEvent(event)
+# ==========================================
+# File: ui_pet.py
+# ==========================================
+"""
+桌宠主体 UI 类
+无边框、背景透明、保持在最顶层
+包含：右下角出生、拖拽、重力下落、底部水平漫步、右键菜单与聊天弹窗
+"""
+from typing import Optional
+import os
+import json
+import random
+from PySide6.QtCore import Qt, QTimer, QPoint, QPropertyAnimation, QEasingCurve, Signal
+from PySide6.QtGui import QMouseEvent, QMovie, QPixmap, QAction, QColor
+from PySide6.QtWidgets import QApplication, QLabel, QMenu, QMessageBox, QWidget, QVBoxLayout, QGraphicsDropShadowEffect
+import config
+from ui_chat import ChatDialog
+from audio_player import AudioPlayer
+from utils import get_base_path
+class PetLabel(QLabel):
+    """桌宠展示层：区分点击 / 拖拽 / 右键菜单"""
+    leftClicked = Signal()
+    beginDrag = Signal(QPoint)  # global_pos
+    dragging = Signal(QPoint)  # global_pos
+    endDrag = Signal()
+    rightClicked = Signal(QPoint)  # global_pos
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self._press_global: Optional[QPoint] = None
+        self._drag_started = False
+        self._long_press_ready = False
+        self._long_press_timer = QTimer(self)
+        self._long_press_timer.setSingleShot(True)
+        self._long_press_timer.timeout.connect(self._on_long_press_ready)
+    def _on_long_press_ready(self) -> None:
+        self._long_press_ready = True
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.RightButton:
+            self.rightClicked.emit(event.globalPosition().toPoint())
+            event.accept()
+            return
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._press_global = event.globalPosition().toPoint()
+            self._drag_started = False
+            self._long_press_ready = False
+            self._long_press_timer.start(180)
+            event.accept()
+            return
+        super().mousePressEvent(event)
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        if self._press_global is None:
+            super().mouseMoveEvent(event)
+            return
+        cur = event.globalPosition().toPoint()
+        if not self._drag_started:
+            moved = (cur - self._press_global).manhattanLength()
+            if self._long_press_ready and moved >= 6:
+                self._drag_started = True
+                self.beginDrag.emit(self._press_global)
+        if self._drag_started:
+            self.dragging.emit(cur)
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton and self._press_global is not None:
+            self._long_press_timer.stop()
+            if self._drag_started:
+                self.endDrag.emit()
+            else:
+                self.leftClicked.emit()
+            self._press_global = None
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+class BubbleWidget(QWidget):
+    """主动发起的科普小气泡"""
+    clicked = Signal(str)
+    def __init__(self, text: str, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.text_content = text
+        self.setWindowFlags(
+            Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.Tool
+        )
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(10, 10, 10, 10)
+        self.label = QLabel(text)
+        self.label.setWordWrap(True)
+        self.label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.label.setStyleSheet(
+            """
+            QLabel {
+                background-color: #F8F4ED;
+                border: 2px solid #5C888B;
+                border-radius: 12px;
+                padding: 10px;
+                color: #333333;
+                font-family: "Microsoft YaHei UI";
+                font-size: 13px;
+            }
+            """
+        )
+        shadow = QGraphicsDropShadowEffect(self)
+        shadow.setBlurRadius(15)
+        shadow.setOffset(0, 4)
+        shadow.setColor(QColor(0, 0, 0, 80))
+        self.label.setGraphicsEffect(shadow)
+        layout.addWidget(self.label)
+        # 10秒后自动消失
+        QTimer.singleShot(10000, self.close)
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit(self.text_content)
+            self.close()
+            event.accept()
+        else:
+            super().mousePressEvent(event)
+class PetWidget(QWidget):
+    """桌宠主体窗口"""
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        # 窗口属性：无边框、透明、保持置顶、不占任务栏
+        self.setWindowFlags(
+            Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.Tool
+        )
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        # 尺寸与背景
+        self.setFixedSize(*config.PET_SIZE)
+        self.setStyleSheet("QWidget { background: transparent; }")
+        # 移动 / 物理相关
+        self.is_moving = False
+        self._walk_timer = QTimer(self)
+        self._walk_timer.setSingleShot(True)
+        self._walk_timer.timeout.connect(self._start_idle_hover)
+        self._walk_direction = random.choice([-1, 1])
+        self.move_animation: Optional[QPropertyAnimation] = None
+        self.fall_animation: Optional[QPropertyAnimation] = None
+        # 聊天对话框与主动气泡
+        self.chat_dialog: Optional[ChatDialog] = None
+        self.bubble: Optional[BubbleWidget] = None
+        self._bubble_timer = QTimer(self)
+        self._bubble_timer.timeout.connect(self._show_random_bubble)
+        self._bubble_timer.start(10000)  # 每 10 秒尝试弹一次科普
+        # 拖拽状态
+        self._dragging = False
+        self._drag_offset = QPoint(0, 0)
+        # 切换角色时的语音播放器
+        self.switch_audio_player = AudioPlayer()
+        self.switch_audio_player.playback_started.connect(self._on_audio_playback_started)
+        self.switch_audio_player.playback_finished.connect(self._on_audio_playback_finished)
+        # 状态机
+        self.current_state = "IDLE"  # IDLE, SLEEP, SPEAKING
+        self._current_scale = 1.0    # 全局缩放因子
+        # 初始化
+        self._init_position()
+        self._init_ui()
+        self._start_idle_hover()
+    # ---------- 初始化 ----------
+    def _init_position(self) -> None:
+        """出生在屏幕右下角"""
+        screen = QApplication.primaryScreen()
+        avail = screen.availableGeometry()
+        margin = 40
+        x = avail.x() + avail.width() - self.width() - margin
+        y = avail.y() + avail.height() - self.height() - margin
+        self.move(x, y)
+    def _init_ui(self) -> None:
+        """初始化 UI"""
+        self.pet_label = PetLabel(self)
+        self.pet_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.pet_label.setGeometry(0, 0, self.width(), self.height())
+        self.pet_label.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.pet_label.leftClicked.connect(self._on_pet_clicked)
+        self.pet_label.beginDrag.connect(self._on_begin_drag)
+        self.pet_label.dragging.connect(self._on_dragging)
+        self.pet_label.endDrag.connect(self._on_end_drag)
+        self.pet_label.rightClicked.connect(self._show_context_menu)
+        self._load_or_render_pet_avatar()
+    def _change_state(self, new_state: str, force: bool = False) -> None:
+        """统一的状态机切换入口"""
+        if self.current_state == new_state and not force:
+            return
+        self.current_state = new_state
+        # 停止所有先前的运动和动画
+        self._stop_all_motion()
+        if new_state == "IDLE":
+            self._load_or_render_pet_avatar("idle")
+            self._start_idle_hover()
+        elif new_state == "SLEEP":
+            self._start_sleep_sequence()
+        elif new_state == "SPEAKING":
+            self._load_or_render_pet_avatar("speaking")
+    def _start_sleep_sequence(self) -> None:
+        """睡眠两阶段：先播一次入睡过渡动画，再循环睡眠动画"""
+        # 尝试加载过渡动画 (sleep_start)
+        pet_image = getattr(config, "PET_IMAGE", "avatars/liqingzhao.png")
+        _BASE_DIR = get_base_path()
+        char_base = pet_image.rsplit('.', 1)[0]
+        transition_path = os.path.join(_BASE_DIR, f"{char_base}_sleep_start.gif")
+        if os.path.exists(transition_path):
+            self._load_or_render_pet_avatar("sleep_start")
+            movie = self.pet_label.movie()
+            if movie:
+                # 必须连接 finished 或者通过 frameChanged 监控
+                movie.frameChanged.connect(self._on_sleep_enter_frame)
+                return
+        # 没有过渡动画，直接播放循环睡眠
+        self._load_or_render_pet_avatar("sleep")
+    def _on_sleep_enter_frame(self, frame_number: int) -> None:
+        """过渡动画播完一轮后，切换到循环睡眠动画"""
+        movie = self.pet_label.movie()
+        if not movie:
+            return
+        fc = movie.frameCount()
+        # 当到达最后一帧时（或者有些 GIF frameCount 获取不到时，可以在循环重新开始时截断）
+        if fc > 0 and frame_number >= fc - 1:
+            movie.frameChanged.disconnect(self._on_sleep_enter_frame)
+            movie.stop()
+            # 仅在仍处于 SLEEP 状态时切换（可能已被唤醒）
+            if self.current_state == "SLEEP":
+                self._load_or_render_pet_avatar("sleep")
+    def _load_or_render_pet_avatar(self, state_name: str = "idle", _skip_display_config: bool = False) -> None:
+        """根据状态加载对应的 GIF 或 PNG。如果没有对应状态资源，则回退到默认资源"""
+        # 清除之前的 movie
+        if self.pet_label.movie():
+            self.pet_label.movie().stop()
+            self.pet_label.setMovie(None)
+        pet_image = getattr(config, "PET_IMAGE", "avatars/liqingzhao.png")
+        # 使用 get_base_path 获取基础路径（兼容打包模式）
+        _BASE_DIR = get_base_path()
+        # 尝试剥离扩展名，构建 {character_id}_{state_name}.gif (.png) 等格式
+        char_base = pet_image.rsplit('.', 1)[0]
+        # 如果 pet_image 是 avatars/liqingzhao.png, char_base 会是 avatars/liqingzhao
+        candidates = [
+            os.path.join(_BASE_DIR, f"{char_base}_{state_name}.gif"),
+            os.path.join(_BASE_DIR, f"{char_base}_{state_name}.png"),
+            os.path.join(_BASE_DIR, f"{state_name}.gif"),
+            os.path.join(_BASE_DIR, f"{state_name}.png"),
+        ]
+        # 如果不是 idle 状态，回退到 idle 动画（没有专属动画时用待机动画代替）
+        if state_name != "idle":
+            candidates.extend([
+                os.path.join(_BASE_DIR, f"{char_base}_idle.gif"),
+                os.path.join(_BASE_DIR, f"{char_base}_idle.png"),
+            ])
+        candidates.extend([
+            os.path.join(_BASE_DIR, pet_image.replace('.png', '.gif')),
+            os.path.join(_BASE_DIR, pet_image),
+        ])
+        path = next((p for p in candidates if os.path.exists(p)), None)
+        # 读取显示配置
+        disp = load_display_config().get(config.CHARACTER_ID, {}).get(state_name, {})
+        scale_w = (disp.get("w", 100) / 100.0) * self._current_scale
+        scale_h = (disp.get("h", 100) / 100.0) * self._current_scale
+        ct = int(disp.get("ct", 0) * self._current_scale)
+        cb = int(disp.get("cb", 0) * self._current_scale)
+        cl = int(disp.get("cl", 0) * self._current_scale)
+        cr = int(disp.get("cr", 0) * self._current_scale)
+        offset_x = int(disp.get("x", 0) * self._current_scale)
+        offset_y = int(disp.get("y", 0) * self._current_scale)
+        if path and path.lower().endswith(".gif"):
+            movie = QMovie(path)
+            # 读取 GIF 原始尺寸，按比例缩放到 PET_SIZE 范围内
+            movie.jumpToFrame(0)
+            original_size = movie.currentImage().size()
+            if original_size.width() > 0 and original_size.height() > 0:
+                from PySide6.QtCore import QSize
+                target = QSize(config.PET_SIZE[0], config.PET_SIZE[1])
+                base_scaled = original_size.scaled(target, Qt.AspectRatioMode.KeepAspectRatio)
+                # 应用独立宽高缩放
+                final_w = int(base_scaled.width() * scale_w)
+                final_h = int(base_scaled.height() * scale_h)
+                movie.setScaledSize(QSize(final_w, final_h))
+                # 裁剪 + 底部中心锚点
+                vis_w = max(10, final_w - cl - cr)
+                vis_h = max(10, final_h - ct - cb)
+                old_bottom_center_x = self.x() + self.width() // 2
+                old_bottom = self.y() + self.height()
+                self.setFixedSize(vis_w, vis_h)
+                self.pet_label.setGeometry(-cl, -ct, final_w, final_h)
+                new_x = old_bottom_center_x - vis_w // 2 + offset_x
+                new_y = old_bottom - vis_h + offset_y
+                self.move(new_x, new_y)
+            else:
+                movie.setScaledSize(self.size())
+            self.pet_label.setMovie(movie)
+            self.pet_label.setStyleSheet("background: transparent;")
+            movie.start()
+            return
+        if path and path.lower().endswith(".png"):
+            pixmap = QPixmap(path)
+            if not pixmap.isNull():
+                scaled = pixmap.scaled(
+                    int(config.PET_SIZE[0] * self._current_scale),
+                    int(config.PET_SIZE[1] * self._current_scale),
+                    Qt.AspectRatioMode.KeepAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation,
+                )
+                self.setFixedSize(scaled.width(), scaled.height())
+                self.pet_label.setGeometry(0, 0, scaled.width(), scaled.height())
+                self.pet_label.setPixmap(scaled)
+                self.pet_label.setStyleSheet("background: transparent;")
+                return
+        # 占位：半透明青绿色圆形 + “清”
+        size = min(self.width(), self.height())
+        radius = size // 2
+        # 根据状态显示不同的字
+        fallback = getattr(config, "FALLBACK_TEXT", "清照")
+        state_text_map = {
+            "idle": fallback,
+            "speaking": fallback,
+            "sleep": "Zzz"
+        }
+        text = state_text_map.get(state_name, fallback)
+        self.pet_label.setText(text)
+        theme = getattr(config, "THEME_COLOR", "rgba(92, 170, 172, 180)")
+        self.pet_label.setStyleSheet(
+            f"""
+            QLabel {{
+                background-color: {theme};
+                border-radius: {radius}px;
+                color: rgba(255, 255, 255, 235);
+                font-size: 30px;
+                font-weight: 700;
+                font-family: "Microsoft YaHei UI", "Microsoft YaHei", "SimSun";
+                letter-spacing: 2px;
+            }}
+            """
+        )
+    # ---------- 底部水平漫步 ----------
+   # ---------- 平滑漫游与吸附逻辑 ----------
+    def _start_idle_hover(self) -> None:
+        """平滑的随机呼吸/漫游（待机状态）"""
+        if self.chat_dialog or self._dragging:
+            return
+        cur = self.pos()
+        avail = QApplication.primaryScreen().availableGeometry()
+        # 产生一个微小的随机偏移，模拟“呼吸”或“漂浮” (小范围内缓慢移动)
+        dx = random.randint(-15, 15)
+        dy = random.randint(-20, 20)
+        # 严格的边界检测：确保桌宠加上自身的宽高绝对不会超出屏幕范围
+        target_x = max(avail.x(), min(avail.x() + avail.width() - self.width(), cur.x() + dx))
+        target_y = max(avail.y(), min(avail.y() + avail.height() - self.height(), cur.y() + dy))
+        self.move_animation = QPropertyAnimation(self, b"pos")
+        # 移动时间设长一些（2~4秒），显得非常平滑缓慢，拒绝抽搐
+        self.move_animation.setDuration(random.randint(2000, 4000))
+        self.move_animation.setStartValue(cur)
+        self.move_animation.setEndValue(QPoint(target_x, target_y))
+        # 使用 InOutSine 曲线，类似于自然呼吸的丝滑感
+        self.move_animation.setEasingCurve(QEasingCurve.Type.InOutSine)
+        self.move_animation.finished.connect(self._start_idle_hover)
+        self.move_animation.start()
+    def _stop_all_motion(self) -> None:
+        """停止所有运动"""
+        if self.move_animation:
+            self.move_animation.stop()
+        self.is_moving = False
+    def _on_begin_drag(self, press_global: QPoint) -> None:
+        self._stop_all_motion()
+        self._dragging = True
+        self._drag_offset = press_global - self.frameGeometry().topLeft()
+        self.pet_label.setCursor(Qt.CursorShape.ClosedHandCursor)
+    def _on_dragging(self, global_pos: QPoint) -> None:
+        if not self._dragging:
+            return
+        target = global_pos - self._drag_offset
+        avail = QApplication.primaryScreen().availableGeometry()
+        # 拖拽时也进行严格的边界限制
+        x = max(avail.x(), min(avail.x() + avail.width() - self.width(), target.x()))
+        y = max(avail.y(), min(avail.y() + avail.height() - self.height(), target.y()))
+        self.move(x, y)
+    def _on_end_drag(self) -> None:
+        if not self._dragging:
+            return
+        self._dragging = False
+        self.pet_label.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._apply_edge_snap()
+    def _apply_edge_snap(self) -> None:
+        """松开鼠标后，如果在屏幕边缘，平滑吸附过去"""
+        cur = self.pos()
+        avail = QApplication.primaryScreen().availableGeometry()
+        # 计算距离左右边缘的距离
+        dist_left = cur.x() - avail.x()
+        dist_right = (avail.x() + avail.width()) - (cur.x() + self.width())
+        target_x = cur.x()
+        snap_threshold = 80  # 距离边缘 80px 以内触发吸附
+        if dist_left < snap_threshold:
+            target_x = avail.x()
+        elif dist_right < snap_threshold:
+            target_x = avail.x() + avail.width() - self.width()
+        if target_x != cur.x():
+            self._stop_all_motion()
+            self.move_animation = QPropertyAnimation(self, b"pos")
+            self.move_animation.setDuration(300) # 吸附动画较快 (300毫秒)
+            self.move_animation.setStartValue(cur)
+            self.move_animation.setEndValue(QPoint(target_x, cur.y()))
+            self.move_animation.setEasingCurve(QEasingCurve.Type.OutQuad)
+            self.move_animation.finished.connect(lambda: self._change_state("IDLE"))
+            self.move_animation.start()
+        else:
+            # 如果不在边缘附近，直接开始待机呼吸动画
+            self._change_state("IDLE")
+    # ---------- 主动气泡与科普 ----------
+    def _show_random_bubble(self) -> None:
+        if self.chat_dialog is not None and self.chat_dialog.isVisible():
+            return  # 正在聊天时不弹气泡
+        if self.bubble is not None and self.bubble.isVisible():
+            return
+        if self.current_state == "SLEEP":
+            # 睡眠时不弹气泡
+            return
+        questions = getattr(config, "BUBBLE_QUESTIONS", [
+            "你好，有什么想聊的吗？",
+        ])
+        text = random.choice(questions)
+        self.bubble = BubbleWidget(text)
+        self.bubble.setMaximumWidth(250)  # 限制最大宽度，防止单行过长
+        self.bubble.clicked.connect(self._on_bubble_clicked)
+        # 定位在桌宠上方偏右
+        pet_pos = self.pos()
+        self.bubble.adjustSize()
+        bx = pet_pos.x() + self.width() // 2
+        by = pet_pos.y() - self.bubble.height() + 20
+        # 防止气泡超出屏幕边界
+        avail = QApplication.primaryScreen().availableGeometry()
+        bx = max(avail.x(), min(bx, avail.x() + avail.width() - self.bubble.width()))
+        by = max(avail.y(), min(by, avail.y() + avail.height() - self.bubble.height()))
+        self.bubble.move(bx, by)
+        self.bubble.show()
+    def _update_bubble_position(self) -> None:
+        """根据桌宠当前位置更新气泡位置"""
+        if self.bubble is None or not self.bubble.isVisible():
+            return
+        pet_pos = self.pos()
+        bx = pet_pos.x() + self.width() // 2
+        by = pet_pos.y() - self.bubble.height() + 20
+        avail = QApplication.primaryScreen().availableGeometry()
+        bx = max(avail.x(), min(bx, avail.x() + avail.width() - self.bubble.width()))
+        by = max(avail.y(), min(by, avail.y() + avail.height() - self.bubble.height()))
+        self.bubble.move(bx, by)
+    def moveEvent(self, event) -> None:
+        """桌宠移动时，气泡跟随"""
+        super().moveEvent(event)
+        self._update_bubble_position()
+    def _on_bubble_clicked(self, text: str) -> None:
+        self._stop_all_motion()
+        self._show_chat_dialog(initial_text=text, as_assistant_question=True)
+    # ---------- 点击与聊天 ----------
+    def _on_pet_clicked(self) -> None:
+        """左键单击：停止移动，呼出聊天框"""
+        if self.current_state == "SLEEP":
+            # 睡眠状态点击唤醒
+            self._change_state("IDLE")
+            return
+        self._stop_all_motion()
+        if self.bubble:
+            self.bubble.close()
+        self._show_chat_dialog()
+    def _show_chat_dialog(self, initial_text: str = "", as_assistant_question: bool = False) -> None:
+        if self.chat_dialog is not None and self.chat_dialog.isVisible():
+            # 回到前台
+            self.chat_dialog.activateWindow()
+            if initial_text:
+                if as_assistant_question:
+                    self.chat_dialog._on_new_chat(initial_assistant_message=initial_text)
+                else:
+                    self.chat_dialog.input_bar.input_field.setText(initial_text)
+            return
+        self.chat_dialog = ChatDialog(None)
+        self.chat_dialog.closed.connect(self._on_chat_closed)
+        # 连接语音播放状态以支持说话动画
+        self.chat_dialog.audio_player.playback_started.connect(self._on_audio_playback_started)
+        self.chat_dialog.audio_player.playback_finished.connect(self._on_audio_playback_finished)
+        pet_pos = self.pos()
+        dialog_x = pet_pos.x() + self.width() + 10
+        dialog_y = pet_pos.y()
+        screen_geo = QApplication.primaryScreen().geometry()
+        if dialog_x + self.chat_dialog.width() > screen_geo.width():
+            dialog_x = pet_pos.x() - self.chat_dialog.width() - 10
+        if dialog_y + self.chat_dialog.height() > screen_geo.height():
+            dialog_y = screen_geo.height() - self.chat_dialog.height()
+        self.chat_dialog.move(dialog_x, dialog_y)
+        self.chat_dialog.show()
+        if initial_text:
+            if as_assistant_question:
+                self.chat_dialog._on_new_chat(initial_assistant_message=initial_text)
+            else:
+                self.chat_dialog.input_bar.input_field.setText(initial_text)
+    def _on_chat_closed(self) -> None:
+        self.chat_dialog = None
+        if self.current_state == "SPEAKING":
+            self._change_state("IDLE")
+    def _on_audio_playback_started(self) -> None:
+        if self.current_state == "IDLE":
+            self._change_state("SPEAKING")
+    def _on_audio_playback_finished(self) -> None:
+        if self.current_state == "SPEAKING":
+            self._change_state("IDLE")
+    # ---------- 右键菜单 ----------
+    def _show_context_menu(self, global_pos: QPoint) -> None:
+        menu = QMenu()
+        menu.setStyleSheet(
+            """
+            QMenu {
+                background-color: #F8F4ED;
+                border: 1px solid rgba(92, 136, 139, 140);
+                border-radius: 10px;
+                padding: 6px;
+                font-family: "Microsoft YaHei UI", "Microsoft YaHei", "SimSun";
+                font-size: 12px;
+            }
+            QMenu::item {
+                padding: 8px 16px;
+                border-radius: 8px;
+            }
+            QMenu::item:selected {
+                background-color: rgba(92, 136, 139, 35);
+            }
+            """
+        )
+        size_menu = menu.addMenu("调整大小")
+        action_mini = size_menu.addAction("迷你")
+        action_small = size_menu.addAction("小")
+        action_normal = size_menu.addAction("正常")
+        action_large = size_menu.addAction("大")
+        action_sleep = QAction("睡觉", self)
+        switch_action = QAction("🔄 切换人物", self)
+        about_action = QAction("关于", self)
+        exit_action = QAction("退出程序", self)
+        # 缩放逻辑
+        def resize_pet(factor: float):
+            self._current_scale = factor
+            # 重新渲染以适应新大小
+            self._load_or_render_pet_avatar(self.current_state.lower())
+        action_mini.triggered.connect(lambda: resize_pet(0.5))
+        action_small.triggered.connect(lambda: resize_pet(0.75))
+        action_normal.triggered.connect(lambda: resize_pet(1.0))
+        action_large.triggered.connect(lambda: resize_pet(1.5))
+        # 行为逻辑
+        def on_sleep():
+            if self.current_state == "SLEEP":
+                self._change_state("IDLE")
+            else:
+                self._change_state("SLEEP")
+        def on_switch_character():
+            from ui_character_select import CharacterSelectWindow
+            self._switch_window = CharacterSelectWindow()
+            self._switch_window.character_selected.connect(self._apply_character_switch)
+            self._switch_window.show()
+        def on_about() -> None:
+            QMessageBox.information(None, "关于", f"{config.APP_NAME}\n{config.CHAT_TITLE}。")
+        def on_exit() -> None:
+            QApplication.instance().quit()
+        action_sleep.triggered.connect(on_sleep)
+        switch_action.triggered.connect(on_switch_character)
+        about_action.triggered.connect(on_about)
+        exit_action.triggered.connect(on_exit)
+        if self.current_state == "SLEEP":
+            action_sleep.setText("唤醒")
+        menu.addAction(action_sleep)
+        menu.addSeparator()
+        menu.addAction(switch_action)
+        menu.addSeparator()
+        menu.addAction(about_action)
+        menu.addSeparator()
+        menu.addAction(exit_action)
+        menu.exec(global_pos)
+    def _apply_character_switch(self, character_id: str) -> None:
+        """运行时切换角色：更新配置、刷新桌宠外观、关闭旧聊天"""
+        # 关闭旧聊天窗口
+        if self.chat_dialog is not None:
+            self.chat_dialog.close()
+            self.chat_dialog = None
+        # 关闭气泡
+        if self.bubble is not None:
+            self.bubble.close()
+            self.bubble = None
+        # 切换配置
+        config.set_character(character_id)
+        # 刷新桌宠外观
+        self.setFixedSize(*config.PET_SIZE)
+        self.pet_label.setGeometry(0, 0, self.width(), self.height())
+        self._change_state("IDLE", force=True)
+        self.play_switch_quote()
+    def play_switch_quote(self) -> None:
+        """播放当前角色的专属台词"""
+        if not getattr(config, "ENABLE_SWITCH_QUOTE", True):
+            return
+        quote = getattr(config, "SWITCH_QUOTE", "")
+        if quote:
+            self.switch_audio_player.toggle_play(quote)
+# ========== 显示配置加载/保存 ==========
+_DISPLAY_CONFIG_PATH = os.path.join(get_base_path(), "display_config.json")
+def load_display_config() -> dict:
+    """加载显示配置 JSON"""
+    if os.path.exists(_DISPLAY_CONFIG_PATH):
+        try:
+            with open(_DISPLAY_CONFIG_PATH, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            pass
+    return {}
+# ==========================================
+# File: user_settings.py
+# ==========================================
+"""
+用户自定义设置管理模块
+将用户配置持久化到 user_settings.json，与 exe 同目录
+"""
+import os
+import json
+from utils import get_data_dir
+# 设置文件路径：保存到用户数据目录
+_SETTINGS_DIR = get_data_dir()
+_SETTINGS_FILE = os.path.join(_SETTINGS_DIR, "user_settings.json")
+# 内存缓存
+_settings: dict = {}
+# 支持的配置项 key -> config.py 中对应的全局变量名
+_KEY_MAP = {
+    "api_key":          "API_KEY",
+    "base_url":         "BASE_URL",
+    "model_name":       "MODEL_NAME",
+    "tts_appid":        "VOLC_TTS_APPID",
+    "tts_access_token": "VOLC_TTS_ACCESS_TOKEN",
+    "tts_secret_key":   "VOLC_TTS_SECRET_KEY",
+    "auto_play_tts":    "AUTO_PLAY_TTS",
+    "enable_switch_quote": "ENABLE_SWITCH_QUOTE",
+    "auto_send_asr_text": "AUTO_SEND_ASR_TEXT",
+}
+def load() -> dict:
+    """从 JSON 文件加载用户设置到内存缓存，若文件不存在则返回空 dict"""
+    global _settings
+    if os.path.exists(_SETTINGS_FILE):
+        try:
+            with open(_SETTINGS_FILE, "r", encoding="utf-8") as f:
+                _settings = json.load(f)
+        except (json.JSONDecodeError, OSError):
+            _settings = {}
+    else:
+        _settings = {}
+    return _settings
+def save(data: dict) -> None:
+    """将设置写入 JSON 文件并更新内存缓存"""
+    global _settings
+    _settings = data
+    try:
+        with open(_SETTINGS_FILE, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+    except OSError as e:
+        print(f"[user_settings] 保存设置失败: {e}")
+def get(key: str, default=None):
+    """获取某个设置项"""
+    return _settings.get(key, default)
+def set_value(key: str, value) -> None:
+    """设置某个配置项并立刻持久化"""
+    _settings[key] = value
+    save(_settings)
+def apply_to_config() -> None:
+    """
+    将用户设置覆盖到 config 模块的全局变量上。
+    只覆盖用户确实填写了（非空字符串）的字段。
+    """
+    import config
+    for settings_key, config_attr in _KEY_MAP.items():
+        value = _settings.get(settings_key)
+        if value is None:
+            continue
+        # 对于字符串类型的 key，只有非空才覆盖
+        if isinstance(value, str) and not value.strip():
+            continue
+        setattr(config, config_attr, value)
+def get_all() -> dict:
+    """返回当前内存中所有设置的副本"""
+    return dict(_settings)
+# ==========================================
+# File: capture_ui.py
+# ==========================================
+import sys
+import os
+from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import QTimer
+def capture():
+    app = QApplication(sys.argv)
+    # 模拟一些基础配置以防万一
+    import config
+    if not hasattr(config, 'CHARACTER_ID'): config.CHARACTER_ID = 'liqingzhao'
+    if not hasattr(config, 'CHARACTER_NAME'): config.CHARACTER_NAME = '李清照'
+    if not hasattr(config, 'API_KEY'): config.API_KEY = ''
+    if not hasattr(config, 'BASE_URL'): config.BASE_URL = ''
+    if not hasattr(config, 'MODEL_NAME'): config.MODEL_NAME = ''
+    from ui_feature_dialogs import DivinationDialog, BlindBoxDialog, CustomGreetingDialog
+    from ui_chat import ChatDialog, BedtimeReadingDialog
+    from ui_character_select import CharacterSelectWindow
+    base_path = r"c:\liqingzhao"
+    # 抽取选角界面
+    select_win = CharacterSelectWindow()
+    select_win.grab().save(os.path.join(base_path, "capture_select.png"))
+    d1 = DivinationDialog()
+    d1.grab().save(os.path.join(base_path, "capture_divination.png"))
+    d2 = BlindBoxDialog()
+    d2.grab().save(os.path.join(base_path, "capture_blindbox.png"))
+    d3 = CustomGreetingDialog()
+    d3.grab().save(os.path.join(base_path, "capture_greeting.png"))
+    # Bedtime reading capture
+    bedtime_poems = [{"title": "一剪梅·红藕香残玉簟秋", "text": "红藕香残玉簟秋。轻解罗裳，独上兰舟。云中谁寄锦书来？雁字回时，月满西楼。花自飘零水自流。一种相思，两处闲愁。此情无计可消除，才下眉头，却上心头。"}]
+    from PySide6.QtCore import QObject, Signal
+    class MockAudio(QObject):
+        playback_finished = Signal()
+        def stop(self): pass
+        def set_playback_handler(self, cb): pass
+        def toggle_play(self, text): pass
+    class MockSessionManager:
+        def add_message(self, role, msg): pass
+    class MockChat:
+        def request_tts_stream(self, text, cb, finish_cb): pass
+        def add_message(self, role, msg): pass
+        session_manager = MockSessionManager()
+    b_dialog = BedtimeReadingDialog("李清照", bedtime_poems, MockAudio(), MockChat())
+    b_dialog.grab().save(os.path.join(base_path, "capture_bedtime.png"))
+    c = ChatDialog()
+    # 添加一条消息让它看起来生动一点
+    c.add_message("assistant", "知否，知否？应是绿肥红瘦。吾乃易安居士李清照，有何心事可与我诉说？")
+    c.grab().save(os.path.join(base_path, "capture_chat.png"))
+    # 获取Loading动画 (调用带有 `_show_loading` 方法的结果展示窗)
+    from ui_feature_dialogs import DivinationResultDialog, BlindBoxResultDialog, CustomGreetingResultDialog
+    # 为了避免立刻发起网络请求导致窗口内容被替换，我们在构造后临时断开或不用管它（因为我们只需要第一帧的动画截图）
+    # 显示Loading
+    dr = DivinationResultDialog("test")
+    dr.grab().save(os.path.join(base_path, "capture_divination_loading.png"))
+    br = BlindBoxResultDialog("test")
+    br.grab().save(os.path.join(base_path, "capture_blindbox_loading.png"))
+    cr = CustomGreetingResultDialog("test")
+    cr.grab().save(os.path.join(base_path, "capture_greeting_loading.png"))
+    print("UI captures completed.")
+    QTimer.singleShot(100, app.quit)
+    app.exec()
+if __name__ == "__main__":
+    capture()
