@@ -17,14 +17,27 @@ def get_base_path():
 def get_data_dir():
     """
     Get the directory where user data (like sessions) should be saved.
-    When frozen, saves data next to the .exe file.
+    On frozen macOS builds, save to Application Support because the app bundle
+    may be translocated to a read-only location.
+    On other frozen builds, save data next to the executable.
     When running as a script, saves data in the current working directory.
     """
     if getattr(sys, 'frozen', False):
-        # Save data next to the executable
-        return os.path.dirname(sys.executable)
+        if sys.platform == "darwin":
+            app_name = os.path.splitext(os.path.basename(sys.executable))[0] or "main"
+            data_dir = os.path.join(
+                os.path.expanduser("~"),
+                "Library",
+                "Application Support",
+                app_name,
+            )
+        else:
+            data_dir = os.path.dirname(sys.executable)
     else:
-        return os.getcwd()
+        data_dir = os.getcwd()
+
+    os.makedirs(data_dir, exist_ok=True)
+    return data_dir
 
 def setup_dummy_stdout_stderr():
     """
