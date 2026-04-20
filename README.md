@@ -1,52 +1,80 @@
-# Desktop Pet
+# 李清照多模态桌面桌宠 (Li Qingzhao Multimodal Desktop Pet)
 
-Minimal runtime-only repository for the desktop pet app.
+### 一个基于 Python（PySide6）的多模态沉浸式桌面桌宠应用，不仅能像传统桌宠一样在桌面随机漫步，还可以通过文本、图片、语音，甚至视频通话，跨越时空与古代文人角色交流。
 
-## What is included
+## ✨ 核心特性
 
-- `main.py`: local launcher
-- `src/desktop_pet/`: application code
-- `assets/`: pet animations, display config, and local ASR model files
-- `requirements.txt`: Python dependencies
+- 🎭 **沉浸式桌宠体验**：无边框、透明背景、始终置顶，并支持桌面悬浮与随机漫步。
+- 💬 **丰富的聊天交互**：
+  - **多模态对话**：支持文本输入及图片上传。
+  - **主动搭讪**：桌宠会周期性弹出气泡，点击即可进入对应话题。
+  - **语音识别（ASR）**：集成 FunASR / SenseVoiceSmall，支持中文语音转文字。
+  - **语音播报（TTS）**：支持火山引擎 TTS 播放回复语音。
+  - **视频通话模式**：支持摄像头画面采集与连续语音检测，实现更自然的多模态交流。
+- 🗂️ **多会话管理**：支持多段聊天记录并行管理，本地持久化保存。
+- 🧵 **异步处理**：音频录制、模型调用与界面交互分离，尽量避免 UI 卡顿。
+- 🎨 **古风桌宠 UI**：桌宠、聊天窗、气泡提示和角色切换整合为统一交互体验。
 
-## Quick start
+## 📦 安装与运行
 
-1. Create a virtual environment.
-2. Install dependencies.
-3. Run the app.
+### 1. 安装基础依赖
+建议使用虚拟环境，并在项目根目录执行：
 
-```powershell
-python -m venv .venv
-.venv\Scripts\activate
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
+```bash
+pip install -r requirements.txt
+```
+
+### 2. 配置 API Key
+项目支持无密钥启动桌宠本体，但聊天和语音功能需要配置密钥。
+
+1. 复制 `api_keys.example.env` 为 `api_keys.env`
+2. 填写你的豆包 / 火山引擎相关配置
+3. 将 `api_keys.env` 放在以下任一位置：
+   - 项目根目录
+   - `.local/`
+   - 打包后程序所在目录
+
+### 3. 运行程序
+
+```bash
 python main.py
 ```
 
-## Optional API setup
+## 🎮 使用说明
 
-The pet UI can start without API keys, but chat and text-to-speech need them.
+1. 启动后，桌面会出现桌宠角色。
+2. **基础交互**：点击桌宠或气泡，可打开聊天面板。
+3. **聊天面板功能**：
+   - 支持文字输入、上传图片、麦克风语音输入
+   - 可切换视频通话模式
+   - 支持新建、切换、删除历史会话
+   - 顶部设置中可调整自动播放 TTS 等偏好
+4. **角色切换**：右键桌宠可打开菜单并切换角色。
+5. **退出程序**：右键桌宠呼出菜单后退出。
 
-1. Copy `api_keys.example.env` to `api_keys.env`.
-2. Fill in the values you want to use.
-3. Put `api_keys.env` in one of these places:
-   - the project root
-   - the `.local` folder
-   - the same folder as the packaged executable
-4. Restart the app.
+## 📂 项目结构
 
-## Runtime data
+```text
+.
+├── main.py                       # 程序入口
+├── assets/                       # 运行资源
+│   ├── avatars/                  # 桌宠角色动图
+│   ├── display_config.json       # 各角色显示配置
+│   └── model/                    # 语音相关模型资源
+├── src/desktop_pet/              # 主应用源码
+│   ├── app.py                    # Qt 应用启动逻辑
+│   ├── core/                     # 配置、路径、用户设置、通用工具
+│   ├── domain/                   # 角色定义
+│   ├── services/                 # API、音频、视频、会话服务
+│   └── ui/                       # 桌宠与聊天界面
+├── requirements.txt              # 依赖列表
+├── api_keys.example.env          # API 配置模板
+└── README.md
+```
 
-The app writes local state to `.local/`, including:
+## ⚠️ 注意事项
 
-- `user_settings.json`
-- `sessions/`
-- local caches
-
-These files are intentionally not tracked by Git.
-
-## Notes
-
-- The repo is source-first: clone it, install dependencies, then run `python main.py`.
-- Voice recognition uses the bundled local model/cache path logic in the app.
-- If microphone support fails on Windows, install the system components needed by `pyaudio`.
+- **网络与鉴权**：聊天、图片分析、TTS 等能力依赖有效的 API Key 和网络环境。
+- **本地运行数据**：用户设置、会话记录、缓存等内容会写入 `.local/`，默认不纳入 Git 跟踪。
+- **音频环境**：语音输入与视频通话依赖麦克风、扬声器和相关系统音频环境。
+- **显示配置**：`assets/display_config.json` 已包含全部角色的显示配置，如需进一步精调可继续单独调整。

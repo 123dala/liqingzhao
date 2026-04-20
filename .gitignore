@@ -50,7 +50,10 @@ assets/model/sessions/
 
 # Non-runtime project materials
 .github/
-docs/
+docs/*
+!docs/project/
+docs/project/*
+!docs/project/TECH_DOC.md
 tools/
 build.cmd
 main.spec
