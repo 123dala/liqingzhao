@@ -52,7 +52,6 @@ assets/model/sessions/
 .github/
 docs/
 tools/
-README.md
 build.cmd
 main.spec
 pyproject.toml

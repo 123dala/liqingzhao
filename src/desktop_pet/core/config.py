@@ -5,6 +5,7 @@
 """
 
 import os
+import platform
 import sys
 try:
     from dotenv import load_dotenv as _load_dotenv
@@ -89,20 +90,29 @@ def _get_env_search_paths() -> list[str]:
     return paths
 
 
-env_path = None
-for candidate in _get_env_search_paths():
-    p = os.path.join(candidate, "api_keys.env")
-    if os.path.exists(p):
-        env_path = p
-        break
+def _find_env_file():
+    for candidate in env_search_paths():
+        env_file = candidate / "api_keys.env"
+        if env_file.exists():
+            return str(env_file)
+    return None
+
+
+env_path = _find_env_file()
 
 if env_path:
+    """
     print(f"[Config] 成功在 {env_path} 找到 API 密钥并加载")
+    """
+    print(f"[Config] Loaded API settings from {env_path}")
     load_dotenv(env_path)
 else:
+    """
     print(f"[Config] 警告: 未找到 api_keys.env 文件，将继续使用内置默认值或用户设置。")
 
 # 豆包 Doubao API 配置
+"""
+print("[Config] api_keys.env not found. The pet can still start without chat credentials.")
 API_KEY = os.getenv("DOUBAO_API_KEY", "")
 BASE_URL = os.getenv("DOUBAO_BASE_URL", "https://ark.cn-beijing.volces.com/api/v3/responses")
 # Base model optimized for Responses API / Web Search

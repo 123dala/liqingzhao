@@ -623,6 +623,23 @@ class PetWidget(QWidget):
 
         QMessageBox.information(
             self,
+            "Setup needed",
+            (
+                "Chat is not configured yet.\n\n"
+                "To enable full chat and TTS features:\n"
+                "1. Copy api_keys.example.env to api_keys.env\n"
+                "2. Fill in your API keys\n"
+                "3. Put api_keys.env next to main.py, in .local, or next to the packaged app\n"
+                "4. Restart the app\n\n"
+                "The pet window can still start without these keys."
+            ),
+        )
+        return
+
+        """
+
+        QMessageBox.information(
+            self,
             "首次使用提示",
             (
                 "当前未检测到可用的聊天配置。\n\n"
@@ -632,6 +649,8 @@ class PetWidget(QWidget):
                 "也可以双击桌宠打开聊天窗口，点击右上角“设置”手动填写。"
             ),
         )
+
+        """
 
     def _on_chat_closed(self) -> None:
         self.chat_dialog = None
