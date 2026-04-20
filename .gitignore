@@ -1,63 +1,67 @@
-# Byte-compiled / optimized / DLL files
+# Python caches and compiled artifacts
 __pycache__/
 *.py[cod]
 *$py.class
-
-# C extensions
 *.so
 
-# Distribution / packaging
-bin/
+# Packaging outputs
 build/
-develop-eggs/
 dist/
-eggs/
-lib/
-lib64/
-parts/
-sdist/
-var/
-wheels/
-share/python-wheels/
+bin/
 *.egg-info/
-.installed.cfg
 *.egg
+.installed.cfg
 MANIFEST
-# *.spec
-
-# PyInstaller Specific
 warn-main.txt
 xref-main.html
 
-# VS Code / IDEs
+# IDE files
 .vscode/
 .idea/
 *.swp
 *.swo
 
-# Virtual Environments
+# Virtual environments
+.venv/
 venv/
 env/
 ENV/
 env.bak/
 venv.bak/
 
-# User Data & Application Cache
+# Local runtime data
+.local/
 user_settings.json
-modelscope_cache/
-test_audio/
-*.log
+sessions/
+story/
+debug.log
 
-# 敏感文件绝对不要上传
+# Temp and extracted docx artifacts
+tmp/
+tmp_doc*/
+tmp_git_push/
+tmp_*.py
+tmp_*.txt
+
+# Generated artifacts
+artifacts/
+output/
+assets/model/sessions/
+
+# Non-runtime project materials
+.github/
+docs/
+tools/
+README.md
+build.cmd
+main.spec
+pyproject.toml
+pyrightconfig.json
+
+# Sensitive files
 .env
 api_keys.env
 api_res.json
 
-# Local sessions / temp artifacts
-sessions/
-tmp/
-tmp_git_push/
-tmp_doc*/
-tmp_*.py
-tmp_*.txt
+# Backups
 *.bak_*.docx
