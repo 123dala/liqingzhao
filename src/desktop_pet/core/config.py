@@ -101,18 +101,12 @@ def _find_env_file():
 env_path = _find_env_file()
 
 if env_path:
-    """
-    print(f"[Config] 成功在 {env_path} 找到 API 密钥并加载")
-    """
     print(f"[Config] Loaded API settings from {env_path}")
     load_dotenv(env_path)
 else:
-    """
-    print(f"[Config] 警告: 未找到 api_keys.env 文件，将继续使用内置默认值或用户设置。")
+    print("[Config] api_keys.env not found. The pet can still start without chat credentials.")
 
 # 豆包 Doubao API 配置
-"""
-print("[Config] api_keys.env not found. The pet can still start without chat credentials.")
 API_KEY = os.getenv("DOUBAO_API_KEY", "")
 BASE_URL = os.getenv("DOUBAO_BASE_URL", "https://ark.cn-beijing.volces.com/api/v3/responses")
 # Base model optimized for Responses API / Web Search
@@ -140,7 +134,7 @@ CHARACTER_ID = "liqingzhao"
 CHARACTER_NAME = "李清照"
 CHARACTER_ERA = "宋"
 CHAT_TITLE = "与李清照煮茶论道"
-AVATAR_PATH = "avatars/liqingzhao_avatar.png"
+AVATAR_PATH = "avatars/liqingzhao_idle.gif"
 PET_IMAGE = "avatars/liqingzhao.png"
 FALLBACK_TEXT = "清照"
 THEME_COLOR = "rgba(92, 170, 172, 180)"
